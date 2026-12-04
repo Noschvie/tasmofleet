@@ -596,7 +596,7 @@ var sysCopies = map[string]sysCopy{
 	"OTA_PARALLEL":       {Help: "Applies to the whole fleet.", Width: "xs"},
 	"OTA_RESTORE_OTAURL": {Help: "Off: devices keep this server's address.", Width: "full", Info: "For an update, the device's update address (OtaUrl) is set to this server. On: the address it had before is put back once the update is verified."},
 
-	"AUTH_MODE":           {Width: "full"},
+	"AUTH_MODE":           {Label: "How people sign in", Width: "full"},
 	"OIDC_ISSUER":         {Term: "Issuer URL", Help: "Exactly as your provider publishes it.", Width: "full", Info: "Must equal the issuer in the provider's discovery document (/.well-known/openid-configuration), character for character. Authentik's ends with a slash, e.g. https://auth.example/application/o/tasmofleet/; with another provider the slash may be missing, and adding it makes discovery fail."},
 	"OIDC_CLIENT_ID":      {Help: "Registered for TasmoFleet at your provider.", Width: "full"},
 	"OIDC_CLIENT_SECRET":  {Help: "Write-only.", Width: "half", Info: "Sent only to the address it was entered for. Change the sign-in provider address and the secret must be entered again."},
