@@ -7,6 +7,7 @@ Part of the working guide: start at [CLAUDE.md](../../CLAUDE.md).
 ```
 cmd/tasmofleet            CLI: serve, user, sessions, settings, import, healthcheck, version
 cmd/tasmofleet-devenv     simulator fleet + embedded MQTT broker + mock OIDC, for e2e/dev
+cmd/tasmofleet-builder    optional firmware builder: env, startup, shutdown of internal/builderd (stdlib only, its own container)
 cmd/tasmofleet-revertapi   CI tool of the revert check: rewrites a scratch copy to "behaviour reverted, API kept" (stdlib only, not part of the build or the image)
 internal/model            plain domain types (leaf package, stdlib only)
 internal/config           env + file configuration (TASMOFLEET_*)
@@ -19,6 +20,8 @@ internal/tasmotacmd       PURE: Tasmota command catalogues, one per pinned versi
 internal/tasmotaver       PURE: the one Tasmota version grammar and order (Parse, Compare); callers keep their own policy for unreadable input
 internal/fwselect         PURE: identity detection, artifact selection, image header check, safety guard, plan
 internal/firmware         upstream sources, firmware cache, device-facing firmware HTTP server
+internal/builderapi       wire types and request validation of the builder API, shared by builderd and internal/builder (stdlib only)
+internal/builderd         builder service: token API, one PlatformIO build at a time, source cache, process-group kill (#896)
 internal/ota              PURE state machine (machine.go) + engine (engine.go)
 internal/mqttbus          optional MQTT connection (paho), topic decoding
 internal/mqttcmd          commands over MQTT: publish, reply correlation, one in flight per device (SAFETY)
