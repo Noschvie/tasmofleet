@@ -100,6 +100,18 @@ func TestRedactHidesShortValuesOfSecretNames(t *testing.T) {
 	}
 }
 
+// Why (#895): an empty secret value (an open Wi-Fi network, no MQTT password) holds nothing to hide, and the log is
+// what an admin reads to find out why a device does not connect. "[hidden]" there would claim a password was set;
+// the empty value must stay visible as empty, in every quoting the compiler and PlatformIO print.
+func TestRedactLeavesAnEmptySecretValueVisible(t *testing.T) {
+	in := "#define STA_PASS1 \"\"\n" +
+		"xtensa-gcc -DMQTT_PASS=\\\"\\\" -o x.o\n" +
+		"mqtt_password = ''\n"
+	if out := newRedactor(nil).redact(in); out != in {
+		t.Fatalf("got\n%s\nwant it unchanged\n%s", out, in)
+	}
+}
+
 // Why (#895): Tasmota and its libraries also name secrets PW (MQTT_PW), PSK (WIFI_PSK), AUTH and CRED; their values
 // in output that is not in the profile files (a library default, a generated header) must be hidden too. PW counts
 // only as a whole part of the name, so PWM settings stay readable.
