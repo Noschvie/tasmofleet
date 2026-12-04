@@ -450,9 +450,11 @@ func RunsStatus0(cmd string) bool {
 }
 
 // ChangesSettings reports whether cmd sets a value on the device: a command that is not a query (any Status), not a relay
-// or operator action (Power, Restart 1), and not Delay, with an argument or one of the names that change
+// or operator action (Power, Restart), and not Delay, with an argument or one of the names that change
 // something only when sent with one. A Backlog counts when any of its parts does (#1492), so "Backlog TelePeriod 60;
-// Power1 on" does and "Backlog Power1 off; Delay 10; Power1 on" does not. It reads the command exactly like
+// Power1 on" does and "Backlog Power1 off; Delay 10; Power1 on" does not. Known limits: other actions with an
+// argument (Event, Publish, Upgrade) count as settings, because only the names the policy already rules on are
+// listed. The answer decides wording only, never routing or authorisation. It reads the command exactly like
 // Classify, so callers never parse commands themselves (P7).
 func ChangesSettings(cmd string) bool {
 	p, bad := parse(cmd)
@@ -477,6 +479,8 @@ func changesSettingsIn(p parsed) bool {
 	case "status": // always a query, whatever its class: Status 12 and up are admin only for the role gate
 		return false
 	case "power": // a relay action, also where it is admin-only (Power0 for every relay, an index above 8)
+		return false
+	case "restart": // an action in every form: Restart 1 saves and restarts, Restart 99 restarts, Restart 2 halts
 		return false
 	}
 	v, bad := classify(p)

@@ -24,6 +24,9 @@ func TestChangesSettings(t *testing.T) {
 		"Power9 on":                               false,
 		"Power1 off":                              false,
 		"Restart 1":                               false,
+		"Restart 99":                              false, // restarts without saving, sets nothing
+		"Restart 2":                               false, // halts the device, sets nothing
+		"Backlog Restart 99":                      false,
 		"Delay 10":                                false,
 		"Status 2":                                false,
 		"Status 12":                               false, // admin only for the role gate, still a query

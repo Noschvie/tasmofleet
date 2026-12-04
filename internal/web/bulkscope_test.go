@@ -453,12 +453,14 @@ func TestBulkCommandResultSaysWhatHappened(t *testing.T) {
 		job(7, "Backlog Power1 off; Delay 10; Power1 on"),
 		job(8, "Backlog Status 5; Status 11"),
 		job(9, "Backlog TelePeriod 60; Power1 on"),
+		job(10, "Restart 99"),
+		job(11, "Backlog TelePeriod; Status 1"),
 	}
 	e := resultEnvWith(t, doneEvents(jobs, map[model.JobID]string{
 		1: `{}`, 2: `{"TelePeriod":300}`, 3: `{"StatusFWR":{"Version":"15.0.0"}}`,
 		4: `{"Restart":"Restarting"}`, 5: `{"Status":{"Module":1},"StatusNET":{"IPAddress":"10.0.0.1"}}`, 6: `{"POWER1":"OFF"}`,
 		7: `{"POWER1":"ON"}`, 8: `{"StatusNET":{"IPAddress":"10.0.0.1"}}`,
-		9: `{"TelePeriod":60,"POWER1":"ON"}`,
+		9: `{"TelePeriod":60,"POWER1":"ON"}`, 10: `{"Restart":"Restarting"}`, 11: `{"TelePeriod":300,"StatusNET":{"IPAddress":"10.0.0.1"}}`,
 	}), jobs...)
 	rows := func(batch string) string {
 		t.Helper()
@@ -490,13 +492,16 @@ func TestBulkCommandResultSaysWhatHappened(t *testing.T) {
 	}
 	// The device answers a Backlog with the merged replies of its parts, so the word follows the parts (#1492): the
 	// form's own example only switches a relay and a Backlog of queries only reads, neither changed settings.
-	for _, batch := range []string{"7", "8"} {
+	for _, batch := range []string{"7", "8", "11"} {
 		if r := rows(batch); !strings.Contains(r, "Done") || strings.Contains(r, "Settings changed") {
 			t.Errorf("a Backlog without a part that sets a value reads Done (batch %s): %s", batch, r)
 		}
 	}
 	if r := rows("9"); !strings.Contains(r, "Settings changed") || !strings.Contains(r, "Show reply") {
 		t.Errorf("a Backlog with a part that sets a value reads Settings changed (#1492): %s", r)
+	}
+	if r := rows("10"); !strings.Contains(r, "Done") || strings.Contains(r, "Settings changed") {
+		t.Errorf("Restart 99 is an action like Restart 1, its reply has a value but nothing was set: %s", r)
 	}
 }
 
