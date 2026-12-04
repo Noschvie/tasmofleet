@@ -115,7 +115,7 @@ var sysLayout = []sysTabDef{
 		{ID: "crosscheck", Title: "Cross-check", Stack: 1, Keys: []string{"FIRMWARE_ALLOW_SINGLE_SOURCE"}},
 		{ID: "ota", Title: "Updates (OTA)", Stack: 1, Keys: []string{"OTA_PARALLEL", "OTA_RESTORE_OTAURL"}},
 		{ID: "other", Title: "Other settings", Stack: 1},
-		{ID: "builder", Title: "Firmware builder", Note: "Optional: a tasmofleet-builder container that builds your own firmware. Off while the address is empty.", Stack: 1,
+		{ID: "builder", Title: "Firmware builder", Note: "Optional: a tasmofleet-builder container that builds your own firmware. Off while the address is empty.", Stack: 0,
 			Keys: []string{"BUILDER_URL", "BUILDER_TOKEN"}},
 	}},
 	// Snapshots is the System -> Snapshots page, not a tab of the Settings page (sysRender splits it
