@@ -2,6 +2,7 @@ package web
 
 import (
 	"bytes"
+	"cmp"
 	"context"
 	"errors"
 	"log/slog"
@@ -59,6 +60,26 @@ func (s stabilityReadFails) BootsSince(ctx context.Context, _ time.Time) (map[mo
 	return nil, ctx.Err()
 }
 
+func (s stabilityReadFails) ListBoots(ctx context.Context, _ model.DeviceID, _ int) ([]model.DeviceBoot, error) {
+	if s.err != nil {
+		return nil, s.err
+	}
+	return nil, ctx.Err()
+}
+
+// policyReadFails is a policy report that fails like stabilityReadFails.
+type policyReadFails struct {
+	fakePolicy
+	err error
+}
+
+func (p *policyReadFails) Report(ctx context.Context, _ string, _ bool) (PolicyReport, error) {
+	if p.err != nil {
+		return PolicyReport{}, p.err
+	}
+	return PolicyReport{}, ctx.Err()
+}
+
 func cancelledCtx() (context.Context, context.CancelFunc) {
 	ctx, cancel := context.WithCancel(context.Background())
 	cancel()
@@ -73,9 +94,18 @@ func expiredCtx() (context.Context, context.CancelFunc) {
 // under it fails with "context canceled". That is not a problem of TasmoFleet, but a WARN made a clean log look
 // dirty and sent the operator looking for a fault. A real timeout, a Canceled that did not come from the person
 // leaving, and every other failure are still worth the line. The rule lives in one place (the handler's logger), so
-// the rows run a page that logs through h.log.WarnContext like most of them do.
+// the rows run pages that log through h.log.WarnContext like most of them do: the dashboard (fleet counts and the
+// stability of the list) and the device overview (its stability and its policy tile). What the settings form says the
+// policy expects is read only after a live read of the device, so that site is called on the handler directly.
 func TestPageReadOfALeftRequestIsNotAWarning(t *testing.T) {
-	const msg = "stability: reading restarts"
+	pages := []struct {
+		path string // "": call policyWants on a handler with the same logger instead of serving a page
+		msgs []string
+	}{
+		{"/", []string{"stability: reading restarts", "fleet counts: policy report"}},
+		{"/devices/1", []string{"stability: reading restarts", "device overview: policy report"}},
+		{"", []string{"device settings: policy report"}},
+	}
 	for _, tc := range []struct {
 		name  string
 		ctx   func() (context.Context, context.CancelFunc)
@@ -91,23 +121,35 @@ func TestPageReadOfALeftRequestIsNotAWarning(t *testing.T) {
 		// the person left, but the read broke for its own reason
 		{"other error on a left request", cancelledCtx, errors.New("disk gone"), "WARN"},
 	} {
-		t.Run(tc.name, func(t *testing.T) {
-			logs := captureLog(t)
-			e := setupWith(t, func(d *Deps) { d.Stability = stabilityReadFails{err: tc.err} })
-			ctx, cancel := tc.ctx()
-			defer cancel()
-			e.serveWithContext(t, ctx, "/")
-			line := logLineOf(logs.String(), msg)
-			if line == "" {
-				t.Fatalf("the page never reached the read (no %q line):\n%s", msg, logs)
-			}
-			if !strings.Contains(line, "level="+tc.level) {
-				t.Errorf("want level %s, got: %s", tc.level, line)
-			}
-			if tc.level == "DEBUG" && strings.Contains(logs.String(), "level=WARN") {
-				t.Errorf("a request the client left logged a WARN:\n%s", logs)
-			}
-		})
+		for _, pg := range pages {
+			t.Run(tc.name+" "+cmp.Or(pg.path, "settings form"), func(t *testing.T) {
+				logs := captureLog(t)
+				ctx, cancel := tc.ctx()
+				defer cancel()
+				if pg.path == "" {
+					h := &handler{log: slog.New(cancelQuiet{slog.Default().Handler()}), d: Deps{Policy: &policyReadFails{err: tc.err}}}
+					h.policyWants(httptest.NewRequest(http.MethodGet, "/devices/1/settings/form", nil).WithContext(ctx), 1)
+				} else {
+					e := setupWith(t, func(d *Deps) {
+						d.Stability = stabilityReadFails{err: tc.err}
+						d.Policy = &policyReadFails{err: tc.err}
+					})
+					e.serveWithContext(t, ctx, pg.path)
+				}
+				for _, msg := range pg.msgs {
+					line := logLineOf(logs.String(), msg)
+					if line == "" {
+						t.Fatalf("the page never reached the read (no %q line):\n%s", msg, logs)
+					}
+					if !strings.Contains(line, "level="+tc.level) {
+						t.Errorf("want level %s, got: %s", tc.level, line)
+					}
+				}
+				if tc.level == "DEBUG" && strings.Contains(logs.String(), "level=WARN") {
+					t.Errorf("a request the client left logged a WARN:\n%s", logs)
+				}
+			})
+		}
 	}
 }
 
