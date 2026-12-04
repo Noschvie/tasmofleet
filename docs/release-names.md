@@ -42,7 +42,7 @@ runs out, add more. Facts below are taken from Wikipedia; a detail that could no
 31. **Cape Bruny** (assigned to 0.51): Bruny Island, Tasmania, Australia. Lit in 1838; Australia's second oldest surviving lighthouse tower.
 32. **Roter Sand** (assigned to 0.52): mouth of the Weser, German North Sea. Lit in 1885; the first building erected directly on the open sea floor.
 33. **Point Reyes** (assigned to 0.53): Marin County, California, USA. Lit in 1870; officially the windiest and foggiest spot on the Pacific Coast.
-34. **Kinnaird Head**: Fraserburgh, Scotland. First lit in 1787 in a tower of an old castle, which now houses the Museum of Scottish Lighthouses.
+34. **Kinnaird Head** (assigned to 0.54): Fraserburgh, Scotland. First lit in 1787 in a tower of an old castle, which now houses the Museum of Scottish Lighthouses.
 35. **Jeddah Light**: Jeddah, Saudi Arabia. Built in 1990, 131 m tall; a credible claim to the world's tallest lighthouse.
 36. **Cape Palliser**: Wellington region, New Zealand. Lit in 1897; 258 steps lead up the cliff to it.
 37. **Tillamook Rock**: off Oregon, USA. Lit in 1881 and deactivated in 1957; nicknamed "Terrible Tilly".
