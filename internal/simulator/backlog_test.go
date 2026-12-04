@@ -37,11 +37,14 @@ func TestSaveBehindTheBacklogQueueKeepsTheLaterLines(t *testing.T) {
 	t.Parallel()
 	for name, save := range map[string]string{"direct save": "SaveData 0", "queued save": "Backlog SaveData 0"} {
 		survives := save != "SaveData 0"
-		d := add(t, newTestFleet(t, "", Extra{TimeScale: 1}), DeviceSpec{Name: "order", Profile: ProfileESP8266_4M, RebootGap: 50 * time.Millisecond})
+		// TimeScale 5: one line per second, so the direct save (sent right after the reply) is far
+		// ahead of the last line even on a busy runner. At TimeScale 1 the last line ran 400 ms after
+		// the reply, and a slow request let it in before the save (nightly 47325474472).
+		d := add(t, newTestFleet(t, "", Extra{TimeScale: 5}), DeviceSpec{Name: "order", Profile: ProfileESP8266_4M, RebootGap: 50 * time.Millisecond})
 		cm(t, d, "SaveData 0")
 		cm(t, d, "Backlog TelePeriod 61; SetOption0 1; PowerOnState 3")
 		cm(t, d, save)
-		time.Sleep(2 * time.Second) // the queue (and the queued save) has run
+		time.Sleep(4500 * time.Millisecond) // the queue (three lines, then the queued save) has run
 		d.PowerCycle()
 		got := cmUp(t, d, "PowerOnState") == `{"PowerOnState":3}`
 		if got != survives {
