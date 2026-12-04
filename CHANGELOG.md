@@ -4,6 +4,25 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.53.2 "Point Reyes" (2026-12-04)
+
+### Added
+
+- **Device backups can be filtered by search, chip type and tag, and a selection survives filter changes and page turns.** Device backups has the device list's filter bar (search, Chip and Tag). It combines with the status chips (a device must match all of them), the chip counts follow the filter, and the filter is part of the address, so a view such as the devices tagged "basement" that are older than 7 days can be linked. The selection now spans pages and filters: "Select all 23 filtered" takes the devices of the filtered list on every page, "5 selected (2 hidden by the filter)" counts the selected devices the filter hides, Clear selection empties it, and **Back up selected (5)** backs up every selected device, hidden ones included. The selection lives in this browser tab only: it ends when the tab is closed, with Clear selection, or once the selected devices are sent. **Back up all now** is unchanged (#1198, thanks @Noschvie)
+
+### Changed
+
+- **Restoring a backup asks one clear question instead of a long acknowledgement.** The restore page lists three consequences (restarts the device, replaces its settings, brings back the Wi-Fi, MQTT and web passwords of that time) and asks for one tick, "Replace the settings and restart"; how the restore reaches the device moves into a closed fold (over MQTT, the note on who else the broker hands the configuration to stays in plain sight). The chip family check has its own box only when it could not be checked, and the button waits for the ticks when JavaScript is on. After a refused post without JavaScript the page focuses the first box that is missing. The progress page opens with a "Restoring <device>…" banner that holds the "you can leave this page" note, and leaves out "Write the files" when the backup has no files (#1128)
+- **The Remove confirmation of a subscribed browser reads the same in its dialog and on its page.** Under Notifications, Remove on a subscribed browser now builds its title, text and button the same way as every other destructive action, so the dialog and the page shown without JavaScript can no longer drift apart (#1262, thanks @Beehtrix)
+
+### Fixed
+
+- **In Settings, a refused days value keeps its unit, and Sign-in mode shows its restart note in its label row.** After a refused save the "days" unit stays next to the audit retention field, and the "Needs restart" badge of Sign-in mode sits in the label row like on every other field (#1375, thanks @Beehtrix)
+
+### Security
+
+- **A write over HTTP to a device stored by hostname now reaches the host that passed the MAC check.** The name is resolved once for the check and the write, so a DNS answer that changes between the two can no longer send the write and the stored web login to another host (#1461, thanks @Beehtrix)
+
 ## 0.53.1 "Point Reyes" (2026-12-04)
 
 ### Added
