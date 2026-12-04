@@ -4,6 +4,16 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.53.3 "Point Reyes" (2026-12-04)
+
+### Changed
+
+- **Texts with a count are each kept as whole sentences, and they read as before.** The cancel line, the titles and status lines of backup, template and Make compliant jobs, retention periods, the backup note about files that were not stored, the update notifications and the selection lines of the device lists now hold one complete sentence for "1 device" and one for "5 devices" instead of a word with an "s" glued on. The wording does not change; a later translation gets whole sentences, and a test keeps new text from being glued together again (#1513)
+
+### Fixed
+
+- **Writes finish even when you leave the page.** Once accepted, the bulk backup clean-ups (deleting orphaned runs or unreferenced files, Prune now), Cancel batch and Cancel job, Refresh identity, your answer to the device-name notice, the stored table sort and column choice, and the What's new mark now complete even if you leave the page before the answer arrives. Before, they could stop part-way: some backups or jobs were left alone, or Refresh identity wrote no audit row for a changed topic (#1516)
+
 ## 0.53.2 "Point Reyes" (2026-12-04)
 
 ### Added
