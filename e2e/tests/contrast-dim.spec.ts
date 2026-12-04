@@ -100,6 +100,7 @@ for (const width of [1280, 375]) {
       await page.goto(app.url + "/policy");
       await page.getByRole("link", { name: "Power lock" }).click();
       await expect(page.locator("#rule-devices tbody tr").first()).toBeVisible();
+      await page.locator("#rule-devices").getByText(/^Show all \d+$/).click(); // the editor lists 5 devices first (#1140)
       await expect(page.locator("#rule-devices")).toContainText("not a command in 13.4.0");
       await expectReadable(page, "#rule-devices tbody");
     });
