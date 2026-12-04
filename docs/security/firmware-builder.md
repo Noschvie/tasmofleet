@@ -1,9 +1,9 @@
 # Firmware builder security notes, builder side (#896, part of #217)
 
 Code: `cmd/tasmofleet-builder` (environment, startup, shutdown), `internal/builderd` (API, build steps, process
-group, source cache), `internal/builderapi` (wire types, the request validation). TasmoFleet's side (the client, what
-it stores, how the image reaches a device) has its own notes when it lands. How to run the image (compose, token,
-network): [firmware builder](../firmware-builder.md).
+group, source cache), `internal/builderapi` (wire types, the request validation). TasmoFleet's side (`internal/builder`:
+the client, the profiles it stores, the builds) is in [TasmoFleet side](#tasmofleet-side-895-896) below. How to run the
+image (compose, token, network): [firmware builder](../firmware-builder.md).
 
 The builder is an optional container that runs PlatformIO for a Tasmota tag and a profile (the files
 `user_config_override.h`, `platformio_tasmota_cenv.ini`, `local_ca_descriptor.h`, `local_ca_data.h`). Only
@@ -27,6 +27,24 @@ inside the profile files of the build that is running.
 | B7  | Builds exhaust the host                                                  | One build at a time (a second POST is 409), `nice -n 10`, `-j` half the CPUs by default, the build log capped at 8 MiB, two cached Tasmota trees.                                                                                                                                                                                                                                                    | `TestSecondBuildIsRefusedWhileOneRuns`, `TestLogIsCapped`, `TestSourceCacheClonesOnceAndKeepsTwo`                                                                               |
 | B8  | A build changes the cached Tasmota tree for the next build               | Every build compiles in a fresh copy of the cached tree (`os.CopyFS`, no hard links). This keeps the build's own writes out of the cache; it does not stop deliberate code (see the accepted risks).                                                                                                                                                                                                 | `TestBuildWritesStayOutOfTheCache`                                                                                                                                              |
 | B9  | Build code reads the token (from its environment or the builder's `/proc` entries) | Children, the startup `pio --version` included, get the builder's environment without any `TASMOFLEET_BUILDER_` variable (one filter, `builderd.ChildEnv`). Build code runs as the builder's user (65532), and a process of the same user may read `/proc/<pid>/environ` and `/proc/<pid>/mem` of another one, so at startup the builder makes itself not dumpable (`prctl(PR_SET_DUMPABLE, 0)`): the kernel then allows that access only with `CAP_SYS_PTRACE`, which that user lacks. Where this fails, or outside Linux, the builder refuses to start. This holds only while the builder is the container's PID 1; with Docker's init (`init: true`, `--init`, `"init": true` in daemon.json) it is not, and the init process holds the token in a dumpable environment. The image has no `HEALTHCHECK`: docker runs a health check with `docker exec`, which gives the check process the container's environment (the token) as user 65532, readable by build code. TasmoFleet learns whether the builder answers from its own API calls. | `TestChildGetsExactArgvAndNoToken`, `TestPlatformIOProbeGetsNoToken`, `TestBuildProcessCannotReadTheBuildersEnvironment`, `TestDockerfileKeepsWhatTheSecurityRulesAssume`; the smoke run of `_builder-image.yml` reads `/proc/1/environ` as 65532 in the real image |
+
+## TasmoFleet side (#895, #896)
+
+Code: `internal/builder` (client, service, log redaction; a SAFETY package), `internal/store/builds.go` (migration
+0055), the settings `BUILDER_URL` and `BUILDER_TOKEN` (`internal/config`, `internal/sysconfig`), the wiring in
+`internal/app/builder.go`. TasmoFleet talks to the builder only; no device, no broker. A built image enters the custom
+firmware path, so [custom-firmware.md](custom-firmware.md) (C1 to C11) and the Guard apply to it unchanged.
+
+| ID  | Threat | Rule | Test |
+| --- | ------ | ---- | ---- |
+| T1  | Profile files (Wi-Fi and MQTT passwords) leak from TasmoFleet | Stored sealed with the store's secretbox; only `BuildProfileFiles` opens them, and only two calls use it: `StartBuild` sends them to the builder, `UpdateProfile` checks the merged set (its errors name fields, file names and sizes only). Every read of the service gives names, sizes and SHA-256, never content. CLAUDE.md safety rule 4. | `TestBuildProfileFilesAreSealedAndOnlyDescribed`, `TestBuildStoresTheImageAndNoReadCarriesFileContents` |
+| T2  | An admin session sends the profiles and the token to a host of its own | `BUILDER_URL` needs a step-up; `BUILDER_TOKEN` is bound to the whole address it was entered for (like the webhook secret): another host, port, scheme or path needs it entered again in the same save. The log never prints the address of a token that no longer matches. | `TestBuilderTokenIsBoundToItsAddressAndTheAddressNeedsAStepUp`, `TestUnreadableOrForeignBuilderTokenTurnsTheBuilderOff` |
+| T3  | The builder is used while it is meant to be off, or without its token | Off unless the address and a bound, readable token are both set: then no request leaves, no goroutine runs, profiles stay readable. An unreadable token turns the builder off. Changes apply live; a change stops the running build on the old builder with the old token. | `TestOffSendsNoRequest`, `TestClearingTheAddressTurnsTheBuilderOffWithoutRestart`, `TestBuilderFollowsTheSettingsPageLive`, `TestSettingsChangeDuringABuildCancelsItOnTheOldBuilder` |
+| T4  | Requests reach another host than the one set | No proxy from the environment, no redirect followed (a 3xx fails the build), the address is http or https with a host and no user info; https checks the certificate. | `TestAnswersThatAreNotTheBuilders`, `TestHTTPSBuilderWorks`, `TestBuilderURLIsHTTPOrHTTPSWithAHostOnly` |
+| T5  | The build log or an error text shows a password | Log lines are redacted (values of `#define` and `-D` names with PASS, PWD, KEY, SECRET or TOKEN, 4+ characters, and those values wherever they appear) before they are stored, whole lines only, then cut to the last 256 KiB. From an error answer only the status and builderd's short error field are kept, capped at 200 characters and redacted; a raw body (which a wrong host can echo with the request) never is. | `TestRedactHidesSecretDefinesAndFlags`, `TestLineRedactorNeverRedactsHalfALine`, `TestStoredLogKeepsTheTail`, `TestBuilderErrorsAreShortAndRedacted` |
+| T6  | A built image is offered to the wrong devices | The family comes from the image header (AddCustom); an image of another family than the profile's is deleted again and the build fails. The bytes must match the size and SHA-256 the builder reported. | `TestFamilyMismatchFailsAndLeavesNoImage`, `TestImageProblemsFailTheBuild` |
+| T7  | The builder keeps the unredacted log and the image (with the compiled-in passwords) | After every final state TasmoFleet sends DELETE for the build; at start it sends DELETE for builds a previous run left active, and at stop for the running one. | `TestBuildStoresTheImageAndNoReadCarriesFileContents`, `TestStopAndRestartEndEveryActiveBuild` |
+| T8  | A build stays "running" forever and blocks the next one | One poller per build, which ends with it: a 404 (the builder restarted), a minute without an answer, a settings change, a cancel or a stop end the build. Rows a crash left active are failed at start. | `TestLostBuildFails`, `TestBuilderErrorsAreShortAndRedacted`, `TestABuilderThatStopsAnsweringFailsTheBuildAfterAMinute`, `TestStopWhileTheBuilderHangs`, `TestAHangingStartHoldsNothingUp`, `TestCancelBuild` |
 
 ## Residual risks (accepted, homelab)
 
@@ -53,5 +71,10 @@ inside the profile files of the build that is running.
   the image (with those passwords compiled in) in clear text. The builder serves plain HTTP; run it next to
   TasmoFleet on a private network, or put a TLS proxy in front of it
   ([a builder on another host](../firmware-builder.md#a-builder-on-another-host)).
-- A restart forgets every build: an id the builder no longer knows answers 404, and TasmoFleet has to treat that
-  build as lost.
+- A restart forgets every build: an id the builder no longer knows answers 404, and TasmoFleet marks that build
+  failed (T8).
+- **Log redaction is best effort** (T5): a password that is split, encoded or built at compile time, or one shorter
+  than four characters, can still show in the stored log. Only admins read build logs.
+- **A builder on another host without TLS**: TasmoFleet sends the token and the profile files over plain HTTP when
+  the address is `http://`; it does not refuse that, because a builder on the same Docker network has no TLS. Use an
+  `https://` address for any other host.
