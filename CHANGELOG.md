@@ -4,6 +4,14 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.55.1 "Jeddah Light" (2026-12-06)
+
+### Fixed
+
+- **"Check for new releases now" also starts the rebuild of build profiles that follow Tasmota releases.** Until now the button on the Firmware page refreshed the release list but left a profile with "Rebuild for each new Tasmota release" waiting for the next background refresh (up to `FIRMWARE_REFRESH_INTERVAL`) or the end of another build. A successful check now runs the same rebuild check as the background refresh, without making the page wait; a failed check starts nothing, and a click during a background refresh starts one build, not two. The firmware builder guide (`docs/firmware-builder.md`) lists what starts a rebuild (#1585)
+- **The update preview no longer calls a device on a newer version "Already at target".** For a device that runs a newer version than the release, such as a development build 16.0.0.7 against the release 16.0.0, the row names both versions, says that installing the release would be a downgrade, and points to the Advanced choice "Also devices on a newer version (downgrade)" that allows it. A device that really runs the release keeps its short line (#1586)
+- **A device that changes to another build of the same version shows its new build within minutes, not up to an hour later.** When a device moves outside TasmoFleet from a self-built image to the official build of the same version, or back, TasmoFleet reads its identity again, variant included, soon after it boots (at most ten minutes after the previous read). The Firmware page explains a device on a custom or unrecognised build in a plain sentence instead of showing an internal error (#1572)
+
 ## 0.55.0 "Jeddah Light" (2026-12-05)
 
 ### Upgrade notes
