@@ -88,9 +88,8 @@ function main(env, argv) {
     hasDockerhubToken: env.HAS_DOCKERHUB_TOKEN === "true",
     requireDockerhub: env.REQUIRE_DOCKERHUB === "true",
   });
-  console.log(
-    `building ${r.tags} (version ${r.version}, push ${r.push}, dockerhub ${r.dockerhub})`,
-  );
+  // Nothing is printed: the values come from the environment, and the Docker Hub user name is a secret there
+  // (CodeQL js/clear-text-logging). The build step shows the tags it uses.
   if (env.GITHUB_OUTPUT) {
     appendFileSync(
       env.GITHUB_OUTPUT,
