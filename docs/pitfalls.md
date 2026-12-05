@@ -550,6 +550,18 @@ means nothing stops you: you have to know it. The full working rules are in
   key with `KEY=`.
 - **Enforced:** `internal/config` tests.
 
+## Running TasmoFleet
+
+### A second server on the live data directory (#1552)
+
+- **Happened:** `docker exec tasmofleet tasmofleet` (no arguments means `serve`) started a second server on the live
+  data directory: it opened the shared database, took the live server's MQTT client id and started background jobs
+  before its listener failed.
+- **Rule:** only `serve` may own a data directory, and it owns it through the flock on `tasmofleet.lock`
+  (`internal/datalock`, taken in `cmd/tasmofleet/main.go` before `app.Run`). Never start `serve` to "run a command";
+  use the CLI subcommands, which never take the lock.
+- **Enforced:** `TestServeRefusesWhileAnotherServerHoldsTheDataDir` (`cmd/tasmofleet`).
+
 ## Firmware builder
 
 ### A secret sent to an address the admin can change (#896)

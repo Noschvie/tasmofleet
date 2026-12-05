@@ -27,10 +27,17 @@ its address by IP (`http://<IP of that host>:8095`) or through a TLS reverse pro
 [TasmoFleet's side](#tasmofleets-side). Over `http://` the token and the Wi-Fi and MQTT passwords cross your LAN
 unencrypted; use `https://` if the path to that host is not trusted, see [a builder on another host](#a-builder-on-another-host). It is Python 3.13 (Debian slim, pinned by digest), git, PlatformIO Core 6.2.0
 in its own virtualenv and the `tasmofleet-builder` binary, about 380 MB unpacked. It runs as UID/GID 65532, listens on container port 8095 and has
-two volumes: `/cache` and `/work`. The image has **no health check**, on purpose: `/v1/health` needs the token, and
-Docker runs a health check with `docker exec`, whose process carries the container's environment (the token) as the
-user build code runs as, so a build could read the token from it. TasmoFleet notices a builder that does not answer
-from its own calls; to check one by hand, see [the token](#the-token).
+two volumes: `/cache` and `/work`.
+
+The image has a health check: every 30 s Docker runs `tasmofleet-builder-probe`, which asks the builder for
+`GET /v1/live` on its own port (no token; 204, no body). **Healthy** means only that the builder process answers
+there. It does not show whether TasmoFleet reaches the builder (network, address, token) or whether builds succeed;
+TasmoFleet reports those from its own calls. The probe never reads the token, and it is setuid to a user of its own
+(65533), so build code, which runs as 65532, cannot read the token from the check's `/proc` entry. Under
+`--security-opt no-new-privileges` the setuid switch is dropped; the probe then refuses, and the container stays
+**unhealthy** with that reason in `docker inspect` (`State.Health.Log`). If you run the container with
+`--security-opt no-new-privileges`, also add `--no-healthcheck`: under that option the check cannot switch users,
+stays unhealthy, and for the moment it runs build code could read the token from it.
 
 ## Compose
 
@@ -95,7 +102,8 @@ openssl rand -hex 32
 
 That prints 64 characters. Put it in the Compose file or Unraid template (not in a file in a repository) and give the
 same value to TasmoFleet when it uses the builder. Every route needs `Authorization: Bearer <token>`, `/v1/health`
-included. To check a running builder by hand:
+included, except `GET /v1/live`, which answers 204 with no body for the health check and says nothing else. To check a
+running builder by hand:
 
 ```sh
 curl -H "Authorization: Bearer $TOKEN" http://tasmofleet-builder:8095/v1/health
