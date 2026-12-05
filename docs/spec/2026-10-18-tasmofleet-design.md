@@ -1044,7 +1044,20 @@ newest upstream minimal (`Source=custom-minimal`) on first use, so the two-step 
 works. Uploads are exempt from Prune and "delete unused"; Delete refuses while a job needs
 them. The update page offers them as `custom: <label>`, never as default or recommended.
 The same Guard applies; audit: `firmware.custom.upload`, `firmware.custom.use`,
-`firmware.delete`. Security notes: docs/security/custom-firmware.md.
+`firmware.delete`.
+
+A built image (§8.7) is an upload whose `firmware_custom` row is joined to its succeeded `firmware_builds` row
+(`artifact_id`). The update page labels it `Built: <profile> (<version>)`. Every image card carries its chip family
+(`data-image-family`). The picker's script disables an image card while a checked device has another family or an
+unknown one, says why in one sentence, and never checks another card in its place. Planning and Guard still refuse a
+mismatch on the server. A succeeded update job that installed firmware (not a skipped job) writes
+`device_build_profile` off the engine's thread. The image of a succeeded build links the device to its profile and
+build; any other install ends the link; an older write never replaces a newer one. For the devices the server
+preselects, the newest build of each linked profile is listed first among the images, never preselected or
+recommended; `UpdateAvailable` reads only the upstream index. The device page names the profile (`Built with profile
+<name>`, a link to the profile for admins while the builder is on).
+
+Security notes: docs/security/custom-firmware.md.
 
 ### 8.7 Firmware builder, TasmoFleet side (package `builder`, #895, #896)
 
