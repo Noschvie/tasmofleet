@@ -24,7 +24,11 @@ ifdef JOB_SIZE_DIVISOR
 export GOMAXPROCS := $(JOBS)
 endif
 NICE      ?= nice -n 15
-export GOFLAGS ?= -p=$(JOBS)
+# -trimpath for every go call of the gates (#1573): without it the package directory is part of the build
+# cache key, so each worktree caches the same unchanged packages again; with it a second worktree on the same
+# commit reuses the first one's entries. A GOFLAGS from the environment stays, after ours (its -p wins).
+# BUILDFLAGS below keeps its own -trimpath for the release binaries, whatever GOFLAGS holds.
+export GOFLAGS := $(strip -p=$(JOBS) -trimpath $(GOFLAGS))
 VERSION   ?= $(shell git describe --tags --always --dirty 2>/dev/null || echo dev)
 LDFLAGS   := -s -w -X main.version=$(VERSION)
 # go build flags shared by build and dist (the native release archives).

@@ -1,16 +1,35 @@
 package main
 
 import (
+	"context"
+	"fmt"
 	"go/ast"
+	"go/build"
 	"go/importer"
 	"go/parser"
 	"go/token"
 	"go/types"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
 )
+
+// Why: the Makefile builds and tests with -trimpath (GOFLAGS, #1573), and then runtime.GOROOT() is empty unless the
+// GOROOT variable is set. The source importer of typeCheck finds the standard library only through
+// build.Default.GOROOT, so without this every case would fail with "cannot find package fmt".
+func TestMain(m *testing.M) {
+	if build.Default.GOROOT == "" {
+		out, err := exec.CommandContext(context.Background(), "go", "env", "GOROOT").Output()
+		if err != nil || len(strings.TrimSpace(string(out))) == 0 {
+			fmt.Fprintf(os.Stderr, "cannot find GOROOT: %v\n", err)
+			os.Exit(1)
+		}
+		build.Default.GOROOT = strings.TrimSpace(string(out))
+	}
+	os.Exit(m.Run())
+}
 
 // The rewrite is what turns "the tests do not build without the change" into a real verdict (#681). Every case
 // here type-checks the rewritten package together with the head's tests: a variant that does not build is

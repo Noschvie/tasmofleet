@@ -40,7 +40,10 @@ changed since `origin/main`, uncommitted and untracked files included, and on ev
 shards-check, migration-append-only, vuln and build: `make check` stays the gate before every commit.
 Parallelism follows the machine: `JOBS` defaults to `nproc` (`GOFLAGS=-p=$(JOBS)`),
 mutation workers to `nproc/2`, Playwright workers to `E2E_WORKERS` (default 6). Locally the Makefile runs tools under `nice -n 15`; CI sets `NICE=` (empty). Override
-with e.g. `make check JOBS=4`. `make test` and `make integration` use the go test cache
+with e.g. `make check JOBS=4`. The Makefile exports `GOFLAGS` with `-trimpath` as well (#1573): the package directory is then not part of the go build
+cache key, so worktrees of the same commit share cache entries instead of each caching every unchanged package again. A `GOFLAGS`
+from your shell is kept. So a test must not locate files through `runtime.Caller` (a module-relative path under `-trimpath`): go test runs in the
+package directory, use `os.Getwd()` and relative paths. `make test` and `make integration` use the go test cache
 (unchanged packages report `(cached)`); `TESTFLAGS=-count=1` forces a fresh run. `make integration` runs only
 the packages that have `//go:build integration` test files (found at run time, anywhere in the module); only `_test.go` files may carry the tag.
 `make check` runs `shards-check` only after a change to the Makefile, `tools/`, a `go.mod` or the package list (CI runs it every time).

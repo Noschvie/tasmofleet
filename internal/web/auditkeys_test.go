@@ -6,7 +6,6 @@ import (
 	"go/token"
 	"os"
 	"path/filepath"
-	"runtime"
 	"sort"
 	"strconv"
 	"strings"
@@ -37,13 +36,15 @@ type scanPkg struct {
 
 func loadAuditKeyScan(t *testing.T) *auditKeyScan {
 	t.Helper()
-	_, self, _, ok := runtime.Caller(0)
-	if !ok {
-		t.Fatal("cannot locate the source tree")
+	// go test runs in the package directory. runtime.Caller would give a module-relative path under -trimpath
+	// (the Makefile builds with it so that worktrees share the build cache, #1573).
+	pkgDir, err := os.Getwd()
+	if err != nil {
+		t.Fatalf("cannot locate the source tree: %v", err)
 	}
 	s := &auditKeyScan{fset: token.NewFileSet(), pkgs: map[string]*scanPkg{}, seen: map[string]bool{}}
 	for _, sub := range []string{"internal", "cmd"} {
-		s.load(t, filepath.Join(filepath.Dir(self), "..", "..", sub))
+		s.load(t, filepath.Join(pkgDir, "..", "..", sub))
 	}
 	return s
 }
