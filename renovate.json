@@ -67,14 +67,7 @@
       "groupName": "Docker base images"
     },
     {
-      "description": "Dockerfile.builder: the Python minor moves only by hand, after a real Tasmota build passes with it (#896); digest updates stay on",
-      "matchFileNames": ["Dockerfile.builder"],
-      "matchPackageNames": ["docker.io/library/python"],
-      "matchUpdateTypes": ["major", "minor"],
-      "enabled": false
-    },
-    {
-      "description": "Dockerfile.builder: hold the Python base image below 3.14 until a real ESP8266 and ESP32 build passes on the newer Python (#1555)",
+      "description": "Dockerfile.builder: the Python base image stays below 3.14 and its minor moves only by hand, after a real ESP8266 and ESP32 Tasmota build passes on the newer Python (#1555); patch and digest updates stay on",
       "matchFileNames": ["Dockerfile.builder"],
       "matchPackageNames": ["docker.io/library/python"],
       "allowedVersions": "<3.14"
