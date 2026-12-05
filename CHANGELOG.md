@@ -4,6 +4,25 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.54.1 "Kinnaird Head" (2026-12-05)
+
+### Added
+
+- **Firmware builder: built images are offered to the right devices, the device's own build first.** On the update page an image the firmware builder made is labelled "Built: <profile> (<version>)", and for a selected device that runs a built image the newest build of its profile comes first among the custom firmware (it is still never preselected). A successful update to a built image links the device to its profile, and the device page says "Built with profile <name>" (admins can open the profile); a later update to anything else ends the link. Custom firmware, uploaded or built, can no longer be chosen while a checked device has another chip family or an unknown one, and the page says why (#897)
+- **Firmware builder: build profiles from a shared part and a part per device.** A shared part holds what many devices have in common (MQTT host, port, user and password, Wi-Fi name and password, and common `user_config_override.h` and `platformio_tasmota_cenv.ini` lines); a generated profile builds on one with lines of its own, and TasmoFleet writes the build files from both. The passwords are write-only, a build made before its profile or shared part changed is marked outdated, and a shared part that a profile uses cannot be deleted (#1049)
+
+### Changed
+
+- **Firmware builder: a built image appears in custom firmware only after its checks, and every build end is in the audit log.** A built image is added only after its size, SHA-256 and chip family passed, so an image that fails a check is never listed, not even for a moment. Every build leaves a "Firmware build ended" row in the audit log, by the person who started it, naming the image or the reason it failed (also after a cancel, a stop or a restart); a refused save of a profile or shared part is recorded with its reason, as a refused firmware upload is (#1550)
+- **On Unraid, the firmware builder guide points to Community Applications.** Install `tasmofleet-builder` from Community Applications once it is listed there (optional, amd64 only); the template in `deploy/unraid` stays as the manual fallback (#1551)
+- **Dependency updates.** The OpenID Connect sign-in uses go-oidc 3.22.0 and go-jose 4.1.8, the SQLite driver is modernc.org/sqlite 1.64.0 (SQLite itself stays 3.54.1), and the browser tests and the website pictures use Playwright 1.65.2
+
+### Fixed
+
+- **Leaving a sign-in or sign-out page early no longer logs an error.** A request to a sign-in, sign-out or message page that the browser drops (seen with Sign out) is now a debug line with status 499, as on every other page, instead of an ERROR "render auth page: context canceled" with status 500 (#1549)
+- **The builder address help names both allowed forms of plain http://.** On System, Settings, Advanced, the help of the firmware builder address names a Docker service name such as `http://tasmofleet-builder:8095` and a private IP address such as `http://192.168.1.20:8095`; any other host still needs `https://` through a TLS proxy (#1545)
+- **"Changes since" skips a device version that cannot be read.** On the firmware and release pages it no longer starts at such a version (for example a custom build's text) and so no longer lists every release in the feed: it starts at the oldest readable version, as the device list does (#1545)
+
 ## 0.54.0 "Kinnaird Head" (2026-12-04)
 
 ### Upgrade notes
