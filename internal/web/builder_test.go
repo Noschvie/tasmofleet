@@ -6,6 +6,7 @@ import (
 	"context"
 	"crypto/sha256"
 	"encoding/hex"
+	"errors"
 	"html"
 	"io"
 	"log/slog"
@@ -753,5 +754,222 @@ func TestBuilderFormPatternsMatchTheAPI(t *testing.T) {
 				t.Errorf("%s %q: the form says %v, the API says %v", c.input, v, got, want)
 			}
 		}
+	}
+}
+
+// The two passwords of the shared part form; no page, answer, flash or audit row may ever contain them.
+const (
+	bldMQTTPass = "MQTT-PASSWORD-hunter2-MARKER"
+	bldWiFiPass = "WIFI-PASSWORD-swordfish-MARKER"
+)
+
+func bldSharedFields(name string) [][2]string {
+	return [][2]string{{"kind", "shared"}, {"name", name}, {"mqtt_host", "broker.lan"}, {"mqtt_port", "1883"}, {"mqtt_user", "fleet"},
+		{"mqtt_password", bldMQTTPass}, {"sta_ssid1", "Home"}, {"sta_pass1", bldWiFiPass}, {"user_config_override.h", "#define USE_RULES_COMPRESSION\n"}}
+}
+
+// addShared adds a shared part through its form, and a generated profile on it named gen ("" for none).
+func (b *bldEnv) addShared(t *testing.T, name, gen string) (shared, generated model.BuildProfile) {
+	t.Helper()
+	if r, body := b.bldPost(t, "admin", BuilderCreatePath, bldSharedFields(name), nil); r.StatusCode != http.StatusOK {
+		t.Fatalf("add shared part: %d %s", r.StatusCode, body)
+	}
+	shared = b.addProfileNamed(t, name)
+	if gen != "" {
+		f := append(bldValid(gen), [2]string{"kind", "generated"}, [2]string{"shared", strconv.Itoa(int(shared.ID))}, [2]string{"user_config_override.h", "#define USE_EXPRESSION\n"})
+		if r, body := b.bldPost(t, "admin", BuilderCreatePath, f, nil); r.StatusCode != http.StatusOK {
+			t.Fatalf("add generated profile: %d %s", r.StatusCode, body)
+		}
+		generated = b.addProfileNamed(t, gen)
+	}
+	return shared, generated
+}
+
+// Why (#1049, CLAUDE.md safety rule 4): the MQTT and Wi-Fi passwords of a shared part are write-only. The form
+// takes them and says only whether one is stored; no page (list, shared part, generated profile, delete
+// confirmation), no answer to a save or a refused save, no flash and no audit detail may carry either. The audit
+// names the changed field, never its value, and the Clear box removes a stored password.
+func TestBuilderNeverRendersThePasswords(t *testing.T) {
+	b := builderEnv(t, true)
+	sp, gen := b.addShared(t, "home", "plug")
+	var seen []string
+	sid, gid := strconv.Itoa(int(sp.ID)), strconv.Itoa(int(gen.ID))
+	for _, path := range []string{BuilderPath, BuilderPath + "?ok=profile-added", BuilderPath + "/profiles/" + sid, BuilderPath + "/profiles/" + gid,
+		BuilderPath + "/profiles/" + sid + "/delete"} {
+		r, page := b.do(t, "GET", path, "admin", nil)
+		if r.StatusCode != http.StatusOK {
+			t.Fatalf("GET %s: %d", path, r.StatusCode)
+		}
+		seen = append(seen, page)
+	}
+	_, page := b.do(t, "GET", BuilderPath+"/profiles/"+sid, "admin", nil)
+	if !strings.Contains(page, "Stored. Type a new one to replace it.") || !strings.Contains(page, `value="broker.lan"`) || !strings.Contains(page, `value="mqtt_password"`) {
+		t.Errorf("the shared part's page does not show the stored fields and that the passwords are stored:\n%.3000s", page)
+	}
+	// Saves: one refused after the password was read (a line break in a field), one refused before (the port), one
+	// that changes only the password, one that clears it.
+	change := func(extra ...[2]string) [][2]string {
+		return append([][2]string{{"profile", sid}, {"name", "home"}, {"mqtt_host", "broker.lan"}, {"mqtt_port", "1883"}, {"mqtt_user", "fleet"}, {"sta_ssid1", "Home"}}, extra...)
+	}
+	for name, tc := range map[string]struct {
+		fields [][2]string
+		status int
+	}{
+		"control character": {append(change(), [2]string{"mqtt_password", bldMQTTPass + "2"}, [2]string{"sta_pass1", bldWiFiPass}, [2]string{"mqtt_host", "a\x01b"}), http.StatusUnprocessableEntity},
+		"bad port":          {append(change(), [2]string{"sta_pass1", bldWiFiPass}, [2]string{"mqtt_port", "99999"}), http.StatusUnprocessableEntity},
+		"new password":      {change([2]string{"mqtt_password", bldMQTTPass + "3"}), http.StatusOK},
+		"clear":             {change([2]string{"clear", "sta_pass1"}), http.StatusOK},
+	} {
+		r, body := b.bldPost(t, "admin", BuilderFilesPath, tc.fields, nil)
+		if r.StatusCode != tc.status {
+			t.Errorf("%s: status %d, want %d: %s", name, r.StatusCode, tc.status, body)
+		}
+		seen = append(seen, body)
+	}
+	_, page = b.do(t, "GET", BuilderPath+"/profiles/"+sid, "admin", nil)
+	seen = append(seen, page)
+	if strings.Contains(page, `value="sta_pass1"`) {
+		t.Errorf("the Wi-Fi password still offers its Clear box after it was cleared")
+	}
+	for i, s := range seen {
+		for _, secret := range []string{bldMQTTPass, bldWiFiPass} {
+			if strings.Contains(s, secret) {
+				t.Errorf("answer %d carries a password: %.300s", i, s)
+			}
+		}
+	}
+	changed := false
+	for _, ev := range b.aud.events {
+		if strings.Contains(ev.Detail, "MARKER") || strings.Contains(ev.Target, "MARKER") {
+			t.Errorf("audit row %s carries a password: %s", ev.Action, ev.Detail)
+		}
+		if ev.Action == "firmware.builder.shared.update" && strings.Contains(ev.Detail, `"fields":["mqtt_password"]`) {
+			changed = true
+		}
+	}
+	if !changed {
+		t.Errorf("no audit row names the changed MQTT password field: %+v", b.aud.events)
+	}
+}
+
+// Why (#1049): a shared part that a profile builds on is kept, and the admin must learn why and which profiles to
+// move first. Before, SQLite's RESTRICT refusal (SQLITE_CONSTRAINT_TRIGGER, 1811) passed mapErr unmapped and the
+// delete answered 500: the admin learned neither why nor what to do.
+func TestBuilderSharedPartDeleteSaysWhyAndNamesUsers(t *testing.T) {
+	b := builderEnv(t, true)
+	sp, _ := b.addShared(t, "home", "plug")
+	sid := strconv.Itoa(int(sp.ID))
+	r, page := b.do(t, "POST", BuilderPath+"/profiles/"+sid+"/delete", "admin", url.Values{"confirm": {"yes"}})
+	want := "The shared part home is not deleted because the profile plug uses it."
+	if r.StatusCode != http.StatusConflict || !strings.Contains(html.UnescapeString(page), want) {
+		t.Fatalf("delete of a used shared part: %d, want 409 with %q:\n%.2000s", r.StatusCode, want, page)
+	}
+	if _, err := b.svc.Profile(context.Background(), sp.ID); err != nil {
+		t.Fatalf("the shared part is gone: %v", err)
+	}
+	for _, ev := range b.aud.events {
+		if strings.HasSuffix(ev.Action, ".delete") {
+			t.Errorf("a refused delete was audited: %s %s", ev.Action, ev.Detail)
+		}
+	}
+}
+
+// Why (#1049): an image built before the shared part changed still holds the old broker or Wi-Fi values; the
+// profile list and the profile's page must say so after the shared part is edited, and not before. The mark
+// follows the image, so it sits on the successful build: a build after the edit that fails leaves no new image,
+// and the old one, still in custom firmware, stays marked.
+func TestBuilderShowsOutdatedAfterSharedEdit(t *testing.T) {
+	b := builderEnv(t, true)
+	ctx := context.Background()
+	sp, gen := b.addShared(t, "home", "plug")
+	// A successful build with the inputs of now, as the service records them.
+	now, err := b.svc.CurrentInputs(ctx, gen.ID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	good, err := b.st.CreateFirmwareBuild(ctx, model.FirmwareBuild{ProfileID: gen.ID, ProfileName: gen.Name, InputsSHA256: now, TasmotaTag: "v15.0.1",
+		Env: "tasmota32", State: model.BuildSucceeded, StartedBy: "admin", StartedAt: time.Now().Add(-time.Hour)})
+	if err != nil {
+		t.Fatal(err)
+	}
+	gid := strconv.Itoa(int(gen.ID))
+	for _, path := range []string{BuilderPath, BuilderPath + "/profiles/" + gid} {
+		if _, page := b.do(t, "GET", path, "admin", nil); strings.Contains(page, "Outdated:") {
+			t.Errorf("%s says outdated before anything changed", path)
+		}
+	}
+	f := [][2]string{{"profile", strconv.Itoa(int(sp.ID))}, {"name", "home"}, {"mqtt_host", "broker2.lan"}, {"mqtt_port", "1883"}, {"mqtt_user", "fleet"}, {"sta_ssid1", "Home"}}
+	if r, body := b.bldPost(t, "admin", BuilderFilesPath, f, nil); r.StatusCode != http.StatusOK {
+		t.Fatalf("edit shared part: %d %s", r.StatusCode, body)
+	}
+	// The builder here is a dead address: this build, with the new inputs, fails at once and leaves no image.
+	failed, err := b.svc.StartBuild(ctx, "admin", gen.ID)
+	if err != nil || failed.State != model.BuildFailed {
+		t.Fatalf("build after the edit: %+v %v; want a failed build", failed, err)
+	}
+	if _, page := b.do(t, "GET", BuilderPath, "admin", nil); !strings.Contains(page, msgBldOutdatedLastGood) {
+		t.Errorf("the list does not say the last successful build is outdated after the shared part changed")
+	}
+	_, page := b.do(t, "GET", BuilderPath+"/profiles/"+gid, "admin", nil)
+	if !strings.Contains(page, msgBldOutdatedLastGood) {
+		t.Errorf("the profile's Build card does not say the last successful build is outdated")
+	}
+	// The history marks the successful build #good, and not the failed one made from the new inputs.
+	rows := strings.Split(page, "<tr")
+	for _, row := range rows {
+		switch {
+		case strings.Contains(row, ">#"+bldID(int64(good))+"<"):
+			if !strings.Contains(row, msgBldOutdated) {
+				t.Errorf("the history row of the outdated successful build is not marked:\n%s", row)
+			}
+		case strings.Contains(row, ">#"+bldID(int64(failed.ID))+"<"):
+			if strings.Contains(row, "Outdated:") {
+				t.Errorf("the history row of the failed build is marked outdated:\n%s", row)
+			}
+		}
+	}
+}
+
+// Why (#1049): fields.json of a shared part is sealed with secret.key. After the key was replaced, or with a
+// database from another installation, it cannot be opened (store.ErrUnreadable). Before, that one shared part took
+// the whole builder down: the list, every profile's page (uploaded ones too) and the delete answered 500, and the
+// admin had no way in the UI to move the profiles off it or delete it. Now the pages stay up, say why, and the
+// unused part can be deleted.
+func TestBuilderSurvivesASharedPartItCannotOpen(t *testing.T) {
+	b := builderEnv(t, true)
+	ctx := context.Background()
+	sp, gen := b.addShared(t, "home", "plug")
+	spare, _ := b.addShared(t, "spare", "")
+	up := b.addProfile(t, "uploaded")
+	for _, p := range []model.BuildProfile{sp, spare} {
+		if err := b.st.UpdateBuildProfile(ctx, model.BuildProfile{ID: p.ID, Name: p.Name}, map[string][]byte{"fields.json": []byte("{not json")}, nil); err != nil {
+			t.Fatal(err)
+		}
+	}
+	id := func(p model.BuildProfile) string { return strconv.Itoa(int(p.ID)) }
+	for path, want := range map[string]string{
+		BuilderPath:                                        msgBldSharedUnreadable,
+		BuilderPath + "/profiles/" + id(sp):                msgBldSharedNoFields,
+		BuilderPath + "/profiles/" + id(gen):               "plug",
+		BuilderPath + "/profiles/" + id(up):                "uploaded",
+		BuilderPath + "/profiles/" + id(spare) + "/delete": "Delete shared part",
+	} {
+		r, page := b.do(t, "GET", path, "admin", nil)
+		if r.StatusCode != http.StatusOK || !strings.Contains(html.UnescapeString(page), want) {
+			t.Errorf("GET %s: %d, want 200 with %q", path, r.StatusCode, want)
+		}
+	}
+	// The used part's page still names its user, and its delete is refused with the reason, not a 500.
+	if _, page := b.do(t, "GET", BuilderPath+"/profiles/"+id(sp), "admin", nil); !strings.Contains(page, "plug") {
+		t.Errorf("the unreadable shared part's page does not name the profile that uses it")
+	}
+	if r, _ := b.do(t, "POST", BuilderPath+"/profiles/"+id(sp)+"/delete", "admin", url.Values{"confirm": {"yes"}}); r.StatusCode != http.StatusConflict {
+		t.Errorf("delete of the used unreadable shared part: %d, want 409", r.StatusCode)
+	}
+	if r, _ := b.do(t, "POST", BuilderPath+"/profiles/"+id(spare)+"/delete", "admin", url.Values{"confirm": {"yes"}}); r.StatusCode != http.StatusSeeOther {
+		t.Errorf("delete of the unused unreadable shared part: %d, want a redirect", r.StatusCode)
+	}
+	if _, err := b.svc.Profile(ctx, spare.ID); !errors.Is(err, store.ErrNotFound) {
+		t.Errorf("the unused unreadable shared part is still there: %v", err)
 	}
 }
