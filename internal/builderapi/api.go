@@ -119,9 +119,8 @@ var ErrInvalid = errors.New("invalid build request")
 // field, a file name or a size, never file content.
 func (r BuildRequest) Validate() (map[string][]byte, error) {
 	if !ValidRef(r.Tasmota) {
-		// The text names release tags only: TasmoFleet shows it in the profile form, where the development channel
-		// is not offered yet (#898).
-		return nil, fmt.Errorf("%w: tasmota must be a release tag such as v15.0.1", ErrInvalid)
+		// TasmoFleet shows this text in the profile form, which offers both channels (#898), so it names both.
+		return nil, fmt.Errorf("%w: tasmota must be a release tag such as v16.0.0, or development", ErrInvalid)
 	}
 	if !EnvPattern.MatchString(r.Env) {
 		return nil, fmt.Errorf("%w: env must be 1 to 64 letters, digits, '_', '.' or '-', starting with a letter, a digit or '_'", ErrInvalid)

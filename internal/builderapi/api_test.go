@@ -65,6 +65,15 @@ func TestValidateRefusesWhatCouldEscapeTheBuild(t *testing.T) {
 	}
 }
 
+// Why (#898): TasmoFleet shows this refusal in the profile form, which offers a release tag or development. A text
+// that names release tags only tells the admin the development channel does not exist.
+func TestValidateRefusalNamesBothChannels(t *testing.T) {
+	_, err := BuildRequest{Tasmota: "v16.0", Env: "tasmota32"}.Validate()
+	if err == nil || !strings.Contains(err.Error(), "a release tag such as v16.0.0, or development") {
+		t.Fatalf("Validate() error = %v, want it to name a release tag and development", err)
+	}
+}
+
 // A valid request must pass with its files decoded: tags with four parts (v8.5.1.1 style), the env names
 // Tasmota really uses, all four files at their full size (4 x 256 KiB is exactly the 1 MiB total), and no
 // files at all (a stock build of the env), and the word "development" for the head of Tasmota's development branch.
