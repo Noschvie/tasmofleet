@@ -4,6 +4,28 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.55.0 "Jeddah Light" (2026-12-05)
+
+### Upgrade notes
+
+- Migration 0056 adds the rebuild switch to build profiles (off for every existing profile) and the Tasmota commit and version to firmware builds (empty for every existing build). Development builds need the `tasmofleet-builder` image of 0.55.0 or later; release builds keep working with an older builder (#898)
+
+### Added
+
+- **Firmware builder, stage 2: development builds and automatic rebuilds for each new Tasmota release.** The Tasmota field of a build profile is now a choice of the known releases and "Development (newest commit)". A development profile builds the newest commit of Tasmota's development branch on request: the builder clones it afresh for each build (never from or into its release cache) and removes it afterwards. A release profile can switch on "Rebuild for each new Tasmota release" (off by default, refused for a development profile): when a new release appears, TasmoFleet builds the profile once at that release while the builder is idle (as `system`, after each release index refresh and each build end) and moves the profile to the new release only when the build succeeded; a failed attempt is not retried. No device is updated by it (#898, thanks @Noschvie)
+- **Every build says what it was built from, and a development image is never preselected.** A successful build records the Tasmota commit and the version the firmware will report: the release tag, or for development the decoded `TASMOTA_VERSION` (such as 16.0.0.1), under which the image is stored and marked as a development build. The profile list shows each profile's channel, the builds list and the build page show the version and the commit (linked to Tasmota's repository), and a build TasmoFleet started for a new release says so. The update page labels a development image "Built (development): ..." and never preselects it; rebuilt release images are offered like every built image. A development build on a builder image older than 0.55.0 fails at once with "This builder is too old for development builds: update the tasmofleet-builder image"; the builder's health lists the `development` feature (#898, thanks @Noschvie)
+- **Docker and Unraid now show whether the firmware builder is healthy.** The builder image has a health check that calls the new `GET /v1/live` every 30 s, the only route without the token (204, no body). Healthy means only that the builder process answers on its port. The check never reads the token, and it runs as a user of its own (65533), so build code, which runs as 65532, cannot read the token from the check's process. If you run the container with `--security-opt no-new-privileges`, also add `--no-healthcheck`: under that option the check cannot switch users, stays unhealthy, and while it runs build code could read the token from it (#1563)
+
+### Changed
+
+- **Building from source: several checkouts now share one Go build cache.** `make` runs every Go command with `-trimpath` (a `GOFLAGS` from the environment is kept), so worktrees and checkouts in other folders reuse the same build cache instead of caching every package again (#1573)
+
+### Fixed
+
+- **Superseded firmware builder images are pruned like the main image's.** After each push to main the builder's previous `:edge` is deleted on ghcr and Docker Hub, and `ghcr-cleanup.yml` prunes superseded builder patch tags by the main image's rule (the newest patch of each older minor and every patch of the newest minor stay). Both images now take their version and tags from one script, `scripts/image-tags.mjs` (#1543)
+- **A second TasmoFleet server on the same data directory refuses to start.** Running `tasmofleet` a second time on the same data directory (for example `docker exec tasmofleet tasmofleet`, which means `serve`) stops at once with "another TasmoFleet server is already running" instead of opening the database, taking the running server's MQTT client id (which knocked it off the broker) and starting background jobs twice. The server holds a lock on `tasmofleet.lock` in the data directory, which the system frees when the process ends, so a crash leaves nothing stale. CLI commands such as `tasmofleet user` and `tasmofleet sessions revoke` still run beside the server. On a file system without lock support (some Unraid shares) the server starts with a warning (#1552)
+- **The Devices list keeps the keyboard focus when it refreshes.** After a live refresh the focus stays on the sort link, Columns button, checkbox, row link, menu or power switch you were on (or moves to the same column of the row that took the place of a device that left the list), so keyboard and screen-reader users no longer start again from the top of the page every few seconds, and a power switch toggled with Space can be toggled again. A refresh never takes the focus from a field outside the list (#1568, #1522)
+
 ## 0.54.1 "Kinnaird Head" (2026-12-05)
 
 ### Added
