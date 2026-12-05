@@ -74,6 +74,12 @@
       "enabled": false
     },
     {
+      "description": "Dockerfile.builder: hold the Python base image below 3.14 until a real ESP8266 and ESP32 build passes on the newer Python (#1555)",
+      "matchFileNames": ["Dockerfile.builder"],
+      "matchPackageNames": ["docker.io/library/python"],
+      "allowedVersions": "<3.14"
+    },
+    {
       "description": "The pinned Playwright container image (digest included, in _checks.yml, nightly.yml, pages.yml) and @playwright/test must match: one PR",
       "matchDepNames": ["mcr.microsoft.com/playwright", "@playwright/test"],
       "groupName": "Playwright"
