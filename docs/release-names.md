@@ -66,3 +66,11 @@ runs out, add more. Facts below are taken from Wikipedia; a detail that could no
 55. **The Needles**: western tip of the Isle of Wight, England. Built in 1859 on a chalk stack; automated since 1994.
 56. **Nobbys Head**: Newcastle, New South Wales, Australia. The headland was lowered from about 43 m to 27.5 m so that ships would not lose wind in their sails.
 57. **Muckle Flugga**: north of Unst, Shetland, Scotland. Automated in 1995, when the last residents left.
+58. **Île Vierge**: off Plouguerneau, Brittany, France. The current tower was lit in 1902; at 82.5 m the tallest traditional lighthouse in the world and the tallest stone lighthouse in Europe.
+59. **Cape Race**: Avalon Peninsula, Newfoundland, Canada. The current concrete tower dates from 1907; in April 1912 Cape Race received the Titanic's distress call.
+60. **Bengtskär**: southwest of Hanko, Finland. First lit on 19 December 1906; the highest lighthouse in the Nordic countries.
+61. **Point Arena**: Mendocino County, California, USA. The 1870 tower was demolished after the 1906 San Francisco earthquake; the current tower began operation in 1908.
+62. **Chipiona**: Andalusia, Spain. First lit in 1867; the tallest lighthouse in Spain.
+63. **Mull of Galloway**: Dumfries and Galloway, Scotland. Built in 1830 (Robert Stevenson) at the southernmost point of Scotland.
+64. **Marblehead**: Marblehead, Ohio, USA. First lit in 1822; the oldest lighthouse in continuous operation on the American side of the Great Lakes.
+65. **Old Point Loma**: San Diego, California, USA. First lit in 1855 and closed in 1891, because fog and low clouds often hid its light.
