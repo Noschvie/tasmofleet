@@ -15,24 +15,28 @@
 
 <header class="top">
   <div class="wrap bar">
-    <a class="brand" href="./">
-      <picture>
-        <source media="(prefers-color-scheme: dark)" srcset="assets/wordmark-dark.svg">
-        <img src="assets/wordmark.svg" alt="TasmoFleet" width="150" height="32">
-      </picture>
-    </a>
+    <div class="crumb">
+      <a class="org" href="https://hellwand.github.io/"><img src="assets/hellwand.svg" alt="" width="28" height="28"><span>hellwand</span></a>
+      <span class="sep" aria-hidden="true">/</span>
+      <a class="brand" href="./">
+        <picture>
+          <source media="(prefers-color-scheme: dark)" srcset="assets/wordmark-dark.svg">
+          <img src="assets/wordmark.svg" alt="TasmoFleet" width="150" height="32">
+        </picture>
+      </a>
+    </div>
     <nav aria-label="Main">
       <a href="#features">Features</a>
       <a href="#install">Install</a>
       <a href="#links">Links</a>
       <a href="demo/">Demo</a>
-      <a href="https://github.com/hellwand/tasmofleet">GitHub</a>
+      <a class="gh" href="https://github.com/hellwand/tasmofleet">GitHub</a>
     </nav>
   </div>
 </header>
 
 <main id="main">
-  <section class="hero">
+  <section class="hero center">
     <div class="wrap">
       <p class="eyebrow">Self-hosted, open source, one Go binary</p>
       <h1>Run your Tasmota fleet from one place.</h1>
@@ -42,11 +46,20 @@
         <a class="btn" href="#install">Install</a>
       </p>
       <p class="note">The demo is the real UI with a simulated fleet of 60 devices, saved as static pages (actions are disabled).</p>
-      <figure class="shot hero-shot">
+      <figure class="shot frame">
         <img src="assets/dashboard.png" width="1280" height="860" alt="The TasmoFleet dashboard in the dark theme: fleet state, a list of devices that need attention and recent transactions">
       </figure>
     </div>
   </section>
+
+  <div class="facts-band">
+    <ul class="wrap facts" aria-label="At a glance">
+      <li><strong>Self-hosted</strong><span>Docker, Compose and an Unraid template</span></li>
+      <li><strong>MQTT optional</strong><span>every feature also works over HTTP</span></li>
+      <li><strong>Sign-in your way</strong><span>OIDC, forward-auth headers or local accounts</span></li>
+      <li><strong>AGPL-3.0</strong><span>imports your TasmoAdmin device list</span></li>
+    </ul>
+  </div>
 
   <section id="screens" aria-labelledby="screens-h">
     <div class="wrap">
@@ -73,47 +86,58 @@
     </div>
   </section>
 
-  <section id="features" aria-labelledby="features-h">
+  <section id="features" class="band" aria-labelledby="features-h">
     <div class="wrap">
       <h2 id="features-h">What it does</h2>
+      <p class="sub">Built on a home fleet of a few dozen devices, for people who want to know what changed and why.</p>
       <ul class="cards">
         <li>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="18" height="5" rx="1"/><path d="M5 9v10a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1V9M10 13h4"/></svg>
           <h3>Backups with diff and restore</h3>
           <p>The raw <code>.dmp</code> plus decoded JSON, scheduled and taken before every update. Compare two backups side by side and restore onto the same or a replacement device.</p>
         </li>
         <li>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 11l3 3 8-8"/><path d="M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9"/></svg>
           <h3>Policy and compliance</h3>
           <p>Rules such as <code>PowerOnState 0</code> or <code>TelePeriod 300</code> per chip family, tag or device. See the drift per device and use "Make compliant" as one transaction.</p>
         </li>
         <li>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><path d="M4 17v2a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-2"/></svg>
           <h3>Safe bulk firmware updates</h3>
           <p>Updates run on the server as a persisted job per device, with bounded parallelism. Closing the browser does not stop one. A guard refuses unknown hardware and images of the wrong chip family before every <code>OtaUrl</code> and <code>Upgrade</code>.</p>
         </li>
         <li>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="2"/><path d="M16.2 7.8a6 6 0 0 1 0 8.4M7.8 16.2a6 6 0 0 1 0-8.4M19 5a10 10 0 0 1 0 14M5 19A10 10 0 0 1 5 5"/></svg>
           <h3>Live state over MQTT</h3>
           <p>Optional. Online state, power and telemetry arrive as they happen. Without MQTT every feature works over HTTP polling.</p>
         </li>
         <li>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9"/><path d="M10.3 21a1.9 1.9 0 0 0 3.4 0"/></svg>
           <h3>Notifications</h3>
           <p>Webhook, e-mail and browser notifications for finished updates and failed scheduled backups or snapshots.</p>
         </li>
         <li>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 0 1 8 0v4"/></svg>
           <h3>Sign-in and roles</h3>
           <p>OIDC single sign-on, trusted forward-auth headers or local accounts, with admin and operator roles and an audit log of every change.</p>
         </li>
         <li>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
           <h3>Bulk actions with logs</h3>
           <p>Updates, commands, backups and policy fixes on many devices run as one transaction with a log per device, cancel and retry.</p>
         </li>
         <li>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4"/><rect x="3" y="15" width="18" height="6" rx="2"/></svg>
           <h3>Import from TasmoAdmin</h3>
           <p>Bring over <code>devices.csv</code> and <code>MyConfig.json</code> in the UI or with <code>tasmofleet import tasmoadmin</code>.</p>
         </li>
         <li>
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 3v18h18"/><path d="M7 15l4-4 3 3 5-6"/></svg>
           <h3>Metrics and a tidy UI</h3>
           <p>Prometheus metrics with an example Grafana dashboard, light and dark theme, a phone layout, and support for a reverse proxy under a base path.</p>
         </li>
         <li class="wide">
+          <svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg>
           <h3>Build your own firmware</h3>
           <p>Optional. Upload your <code>user_config_override.h</code>, <code>platformio_tasmota_cenv.ini</code> and CA headers as a profile, or generate them from a shared part plus a per-device part. A separate builder container compiles release or development builds, also for each new Tasmota release. Each image is offered only to devices of its chip family. Off unless you set up the container.</p>
         </li>
@@ -176,7 +200,7 @@ volumes:
     </div>
   </section>
 
-  <section id="links" aria-labelledby="links-h">
+  <section id="links" class="band" aria-labelledby="links-h">
     <div class="wrap">
       <h2 id="links-h">Status and links</h2>
       <p class="sub"><strong>Pre-1.0, single maintainer.</strong> It runs a home fleet of a few dozen devices every day, but breaking changes are to be expected before 1.0: read the changelog before updating.</p>
@@ -190,10 +214,21 @@ volumes:
       </ul>
     </div>
   </section>
+
+  <aside class="more" aria-labelledby="more-h">
+    <div class="wrap">
+      <h2 id="more-h">More from hellwand</h2>
+      <ul>
+        <li><a href="https://hellwand.github.io/nova/"><i style="background:#22d3a4"></i><span><strong>NOVA</strong><small>your Unraid server on Android</small></span></a></li>
+        <li><a href="https://hellwand.github.io/obsbot4linux/"><i style="background:#ff9c3d"></i><span><strong>obsbot4linux</strong><small>OBSBOT webcams on Linux</small></span></a></li>
+      </ul>
+    </div>
+  </aside>
 </main>
 
 <footer>
   <div class="wrap">
+    <p class="org-line">A <a href="https://hellwand.github.io/">hellwand</a> project: open source tools for Linux desktops and home labs.</p>
     <p>TasmoFleet is licensed under the <a href="https://github.com/hellwand/tasmofleet/blob/main/LICENSE">GNU Affero General Public License v3.0 or later</a>.</p>
     <p>TasmoFleet is an independent project and is not affiliated with, endorsed by or sponsored by Tasmota or its maintainers. "Tasmota" is the name of the firmware this tool manages.</p>
     <p>Built with <a href="https://claude.com/claude-code">Claude Code</a>; the maintainer sets direction, reviews and tests on a real fleet. Font: Geist, <a href="assets/geist-OFL.txt">SIL OFL 1.1</a>.</p>
