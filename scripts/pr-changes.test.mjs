@@ -1,7 +1,8 @@
 // The "changes" job of pr.yml decides whether a PR runs the checks at all: a file it counts as docs-only
 // lets a PR skip every test and still turn "required" green. A file that a test reads must therefore count as
 // code, or a PR that only touches it lands green and the next code PR goes red (docs/dev/releasing.md is read by
-// smoke-shots.test.mjs, docs/design/styleguide/*.png by internal/web/styleguide_doc_test.go). The other way round,
+// smoke-shots.test.mjs, docs/design/styleguide/*.png by internal/web/styleguide_doc_test.go, site/ by
+// pages-check.test.mjs). The other way round,
 // plain docs must stay docs-only so a typo fix does not run the full checks.
 //
 // The test runs the real classify step of pr.yml (no copy of its case list) in a throw-away repository.
@@ -101,6 +102,7 @@ function codeFor(file) {
 for (const file of [
   "docs/dev/releasing.md", // scripts/smoke-shots.test.mjs compares its smoke-check page list
   "docs/design/styleguide/x.png", // internal/web/styleguide_doc_test.go checks the screenshots
+  "site/index.html", // scripts/pages-check.test.mjs checks the real site/
   "internal/x.go", // plain code, guards against a classifier that always says docs-only
   ".github/workflows/x.yml",
 ]) {

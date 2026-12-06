@@ -22,15 +22,15 @@
 # The job "required" is the single status check for branch protection; it always runs.
 #
 # No paths filter on the trigger: "changes" decides, and "required" always reports.
-# site/ (the GitHub Pages project page) is static HTML and CSS that no test reads.
 # Docs that are NOT safe to ignore, because a test or the build reads them: CHANGELOG.md
 # (embedded by internal/changelog, TestEmbeddedChangelog), docs/security
 # (cmdpolicy test reads command-policy.md), docs/configuration.md (configdoc_test checks it
 # against the env tags), docs/spec (design-system.md is read by a test), assets/branding
 # (branding test compares copies), deploy (metrics/config tests read it), design/v2 (token
 # test), testdata, internal/web/static and templates (embedded), docs/design/styleguide
-# (styleguide_doc_test checks the screenshots) and docs/dev/releasing.md (scripts/smoke-shots.test.mjs
-# compares its smoke-check page list).
+# (styleguide_doc_test checks the screenshots), docs/dev/releasing.md (scripts/smoke-shots.test.mjs
+# compares its smoke-check page list) and site/ (the GitHub Pages project page: scripts/pages-check.test.mjs
+# checks the real site/ for committed pictures and copies of shared files).
 name: pr
 
 on:
@@ -82,8 +82,8 @@ jobs:
           for f in $files; do
             # Docs that a test reads come first: they are code (see the header list).
             case "$f" in
-              docs/design/styleguide/*|docs/dev/releasing.md) code=true ;;
-              changes/*|docs/research/*|docs/runbooks/*|docs/design/*|site/*|README.md|ROADMAP.md|CONTRIBUTING.md|CODE_OF_CONDUCT.md|SECURITY.md|CLAUDE.md|docs/dev/*|NOTICE|LICENSE) ;;
+              docs/design/styleguide/*|docs/dev/releasing.md|site/*) code=true ;;
+              changes/*|docs/research/*|docs/runbooks/*|docs/design/*|README.md|ROADMAP.md|CONTRIBUTING.md|CODE_OF_CONDUCT.md|SECURITY.md|CLAUDE.md|docs/dev/*|NOTICE|LICENSE) ;;
               *) code=true ;;
             esac
             case "$f" in *.go) gocode=true ;; esac
