@@ -98,8 +98,8 @@ means nothing stops you: you have to know it. The full working rules are in
   `failure()`. A file without a weights entry is dealt by its size. After a new file
   or a slow week, refresh the counts (`tools/mutation-weights.sh`) and compare each
   shard's duration with `make mutation-plan`.
-- **Enforced:** the condition in `.github/workflows/weekly.yml`;
-  `scripts/mutation-shard.test.mjs` for the estimate.
+- **Enforced:** the condition in `.github/workflows/weekly.yml` and `.github/workflows/nightly.yml`
+  (`nightly-failure-issue`); `scripts/mutation-shard.test.mjs` for the estimate.
 
 ### The weekly mutation shards grew past the job limit again (#886)
 
