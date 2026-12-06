@@ -4,6 +4,17 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.56.1 "Cape Palliser" (2026-12-06)
+
+### Upgrade notes: action may be required
+
+- **Unraid installs from the template file in this repository: empty Public URL if it still holds the example address.** The template `deploy/unraid/tasmofleet.xml` filled in `https://tasmofleet.example.com` and marked the field as required, so setup links and links in notifications pointed at that host. Open the container's settings (Docker, Edit) and clear Public URL if it shows that address. The template now leaves the field empty and optional, and its WebUI button opens the local install over HTTPS. The Community Applications template never filled it in (#1637)
+
+### Fixed
+
+- **Repository audit: the docs, deploy examples and contributor rules match the code again.** The Traefik, Prometheus and Home Assistant examples and the install guide match the HTTPS TasmoFleet serves by default (a self-signed certificate on port 8080 unless a trusted proxy, a certificate or `TASMOFLEET_ALLOW_INSECURE_HTTP` is set), and the emergency access and security docs name every setting with its `TASMOFLEET_` prefix. The README, ROADMAP and website describe the current release. A pull request that changes only a file a test reads can no longer skip the checks, a nightly job that times out now opens a failure issue, and contributor and agent rules no longer contradict each other. Unused CSS rules and orphaned files are removed; no page looks different (#1637)
+- The Mode card on System › Settings › General lists every page Simple mode hides: GPIO templates and the firmware Builder were missing (#1637)
+
 ## 0.56.0 "Cape Palliser" (2026-12-06)
 
 ### Added
