@@ -44,7 +44,7 @@ runs out, add more. Facts below are taken from Wikipedia; a detail that could no
 33. **Point Reyes** (assigned to 0.53): Marin County, California, USA. Lit in 1870; officially the windiest and foggiest spot on the Pacific Coast.
 34. **Kinnaird Head** (assigned to 0.54): Fraserburgh, Scotland. First lit in 1787 in a tower of an old castle, which now houses the Museum of Scottish Lighthouses.
 35. **Jeddah Light** (assigned to 0.55): Jeddah, Saudi Arabia. Built in 1990, 131 m tall; a credible claim to the world's tallest lighthouse.
-36. **Cape Palliser**: Wellington region, New Zealand. Lit in 1897; 258 steps lead up the cliff to it.
+36. **Cape Palliser** (assigned to 0.56): Wellington region, New Zealand. Lit in 1897; 258 steps lead up the cliff to it.
 37. **Tillamook Rock**: off Oregon, USA. Lit in 1881 and deactivated in 1957; nicknamed "Terrible Tilly".
 38. **Peggys Point**: Peggys Cove, Nova Scotia, Canada. Built in 1915; one of the most photographed lighthouses in Canada.
 39. **Lindesnes**: Norway's southernmost mainland point. First lit in 1656; Norway's oldest lighthouse station.

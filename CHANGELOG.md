@@ -4,6 +4,22 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.56.0 "Cape Palliser" (2026-12-06)
+
+### Added
+
+- **Home Assistant app: TasmoFleet in the Home Assistant sidebar for administrators.** When TasmoFleet runs as the Home Assistant app (experimental, not published yet), it opens from the sidebar entry "TasmoFleet", and Home Assistant administrators are signed in as TasmoFleet admins, with no sign-in page of its own. Other Home Assistant users get a page that says only administrators can open TasmoFleet, and a request that does not come through the sidebar gets a page that says to open it there. The app needs Home Assistant Supervisor 2026.10.4 or later. How it works: the Home Assistant profile sets `TASMOFLEET_INGRESS_LISTEN` to `:8099`; only the Supervisor's ingress proxy (`TASMOFLEET_INGRESS_PEER`, default `172.30.32.2`) may connect there, and every request is signed in from its `X-Remote-User-*` headers, with no session or cookie. A Home Assistant administrator appears as "Home Assistant" on the Users and audit pages (subject `ha:<user id>`). Subjects starting with `ha:` are now refused from an identity provider or a proxy, like `local:`, and a single sign-on session stored with such a subject ends on its next use. A live event stream through the sidebar ends every 20 s and reconnects, so it is checked again like a page request (#443)
+- **The app's direct port is off by default and can be turned on.** The web interface port `8080` is no longer published by default; turn it on in the app's Network tab, and TasmoFleet signs in there exactly as outside Home Assistant (local accounts, single sign-on). The direct port never reads the Home Assistant headers. The firmware server port stays mapped to 8081, and the app's watchdog now checks the sidebar listener. The app's documentation says how to open the direct port and what is still manual (#443)
+- **Opened from the sidebar, TasmoFleet says that Home Assistant signed you in.** The account menu, the phone's account sheet and the drawer show "Signed in through Home Assistant" instead of Sign out, and there is no password change, because Home Assistant owns that session. The Users page lists Home Assistant users read-only and points to Settings › People in Home Assistant, and the account page shows facts only. System › Settings › Sign-in shows how the app is reached: the sidebar sign-in as a read-only row and the direct port's sign-in mode with its values as text, without the Test button, because a change there needs a confirmation that a Home Assistant sign-in cannot give. Nothing changes outside the Home Assistant app (#443)
+
+### Changed
+
+- **The issue a failed nightly run opens names the step that failed.** For each failed job of a nightly or weekly run the issue names the failed step, or for a job that hit its timeout the step it was stopped in; the Home Assistant app job also names the phase it stopped in (devcontainer start, Supervisor ready, install, backup, restore and so on). `tools/failure-issue-body.sh` prints that body for any past run without opening an issue (#465). A flaky check in the column layout test is fixed at its cause: it compared drawn column widths that change with the text shown, not the widths a save stores (#1595)
+
+### Fixed
+
+- **The Firmware page explains every skipped device in a plain sentence.** It says why a device needs no file instead of showing the internal selection error, and a device whose build you have to choose (an ESP32-S2 with two builds that report the same image name) no longer reads as unknown hardware (#1593)
+
 ## 0.55.1 "Jeddah Light" (2026-12-06)
 
 ### Fixed
