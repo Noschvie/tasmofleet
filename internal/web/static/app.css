@@ -2133,14 +2133,6 @@ button.chip-x {
   table.dense td.p1 br {
     display: none;
   }
-  table.dense.rules td.s.grow {
-    flex: 1 1 auto;
-    overflow: visible;
-    white-space: normal;
-  }
-  table.dense.rules td.s .chips {
-    flex-wrap: wrap;
-  }
 }
 @media (max-width: 44.99rem) {
   .audittable.dense td.p1 {
@@ -2430,9 +2422,6 @@ label.invalid {
   outline-offset: 0.2rem;
   border-radius: var(--r-sm);
 }
-table.rules td[data-label="Findings"] {
-  white-space: nowrap;
-}
 .audittable col.c-time {
   width: 11.75rem;
 }
@@ -2684,22 +2673,7 @@ table[data-table="bulk_command"] td.p1 a {
 }
 /* ---- QA v0.9.0 follow-up: policy pages (packages K, L) ---------- */
 
-/* K: policy rules on a phone: the rule name is the title, the setting its subtitle, then labelled lines */
 @media (max-width: 44.99rem) {
-  table.dense.rules td.s {
-    flex-basis: 100%;
-  }
-  table.dense.rules td.s[data-label]::before {
-    content: attr(data-label);
-    flex: none;
-    width: 6.5rem;
-    font-size: var(--fs-small);
-    color: var(--color-text-2);
-  }
-  table.dense.rules td.s .chips {
-    flex: 1 1 0;
-    min-width: 0;
-  }
   /* make compliant: the commands and what is not changed carry their label too */
   table[data-table="policy_fix"] td.s {
     flex-wrap: wrap;
