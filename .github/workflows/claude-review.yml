@@ -195,10 +195,10 @@ jobs:
               back for good. Walk through a sequence of events, not just one call.
             - Hard rules of CLAUDE.md that no tool enforces: a test that cannot fail when the business rule changes or does
               not say why the behaviour matters, network beyond loopback in tests, `t.Skip` without an issue reference
-              (except a skip for a missing environment or platform precondition that names the reason), changes to a
-              contract (`internal/model`, another package's exported API) or a package outside the PR's scope, a new
-              dependency without a justification in the spec, backward-compatibility shims, package boundary violations,
-              non-English text.
+              (except a skip for a missing environment or platform precondition that names the reason and is turned into
+              a failure in CI where it matters), changes to a contract (`internal/model`, another package's exported API)
+              or a package outside the PR's scope, a new dependency without a justification in the spec,
+              backward-compatibility shims, package boundary violations, non-English text.
 
             Don't flag style, naming, pre-existing issues, anything CI already checks (gofmt, vet, golangci-lint, templ-check,
             the changelog fragment, migration and link guards), problems that need input no actor in the threat model can
