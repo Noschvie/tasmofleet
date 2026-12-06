@@ -17,7 +17,8 @@ protection on the login page is the login rate limiting
 
 ## 0. Set up once (before you need it)
 
-1. `LOCAL_LOGIN` stays `true` (the default).
+1. `TASMOFLEET_LOCAL_LOGIN` stays `true` (the default; in the container environment the `TASMOFLEET_` prefix is
+   required, only `/data/tasmofleet.env` takes the short name).
 2. Make sure a local admin exists and its password is in the password manager
    (section 2 creates one). Test the sign-in once while everything works.
 3. If the public name is behind a forward-auth proxy that is itself down, use an
@@ -62,8 +63,8 @@ These commands run beside the live server. Do not start a second server (`docker
 
 | Symptom                                            | Cause and fix                                                                                                                                                                                                                              |
 | -------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
-| The login page shows no form                       | Local sign-in is off (`LOCAL_LOGIN=false`) or no local account exists. Create one with the CLI (section 2) and set `LOCAL_LOGIN=true`.                                                                                                     |
-| The browser goes straight to the IdP               | Only when OIDC is the only method. Same cause and fix as above.                                                                                                                                                                            |
+| The login page shows no form                       | Local sign-in is off (`TASMOFLEET_LOCAL_LOGIN=false`) or no local account exists. Create one with the CLI (section 2), set `TASMOFLEET_LOCAL_LOGIN=true` in the container environment and restart.                                        |
+| The browser goes straight to the IdP               | Only when OIDC is the only method: `TASMOFLEET_LOCAL_LOGIN=false` and the sign-in method set to `oidc`. Set `TASMOFLEET_AUTH_MODE=local` in the container environment and restart ([system settings](../security/system-settings.md#residual-risks-review-2026-10-19)); while it is set, the environment locks the method, so remove it again once the IdP works. Then as above. |
 | "Too many attempts" (HTTP 429)                     | The login limiter. After the 5th wrong attempt the wait is 1 minute, then 2, 4 and 8, up to 15 minutes; the page does not show how long. Wait and try once, or use the host CLI (section 2). A browser that signed in before (device cookie) is limited more gently than a new one. The host CLI (section 2) is not rate limited.                |
 | "missing or invalid CSRF token" on the direct address | Before 0.11.1, an `https://` `PUBLIC_URL` made every cookie Secure, and the browser dropped them on plain HTTP. Update to 0.11.1 or later. |
 | The old address `/login/local` (HTTP 405) or port 8443 fails | Sign in on `/login`: `/login/local` is only the form's POST target. Port 8443 was the removed admin listener. A set `TASMOFLEET_ADMIN_*` variable is ignored with a warning at start; remove it and the firewall rule. The old certificate directory `<DATA_DIR>/tls/admin/` can be deleted.                                                   |
