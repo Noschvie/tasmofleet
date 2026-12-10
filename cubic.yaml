@@ -1,0 +1,19 @@
+# yaml-language-server: $schema=https://cubic.dev/schema/cubic-repository-config.schema.json
+# cubic (https://www.cubic.dev) as a second, review-only opinion on pull requests, on trial
+# during 0.58.0. It never approves, fixes, commits or writes PR descriptions: every change
+# still lands signed and fast-forward by the maintainer after the required check.
+version: 1
+
+reviews:
+  enabled: true
+  auto_approve_behavior: disabled
+  auto_approve: disabled
+  senior_reviewers: []
+
+issues:
+  fix_with_cubic_buttons: false
+  pr_comment_fixes: false
+  auto_fix: off
+
+pr_descriptions:
+  generate: false
