@@ -2,6 +2,8 @@
 # cubic (https://www.cubic.dev) as a second, review-only opinion on pull requests, on trial
 # during 0.58.0. It never approves, fixes, commits or writes PR descriptions: every change
 # still lands signed and fast-forward by the maintainer after the required check.
+# Reviews run only on demand ("@cubic-dev-ai review" on the PR), once per PR before the
+# train: an automatic review on every push mailed the maintainer for each fix round.
 version: 1
 
 reviews:
@@ -9,6 +11,12 @@ reviews:
   auto_approve_behavior: disabled
   auto_approve: disabled
   senior_reviewers: []
+  incremental_commits: false
+  ignore:
+    # Every branch: suppresses the automatic review on open and on push; an explicit
+    # "@cubic-dev-ai review" request still starts one.
+    head_branches:
+      - '**'
 
 issues:
   fix_with_cubic_buttons: false
