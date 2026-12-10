@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"maps"
+	"math"
 	"net/http"
 	"slices"
 	"strconv"
@@ -203,6 +204,11 @@ func (h *handler) sysData(r *http.Request, posted map[string]string, errs map[st
 		switch st.Key {
 		case "MQTT_URL":
 			p.MQTT = sysMQTTOf(row.Posted)
+			if host, typed := posted["mqtt.host"]; typed {
+				// The broker edit was refused before a URL could be composed (a host that cannot be parsed): the parts
+				// are what was typed, not the stored broker; the stored one stays below for the save bar.
+				p.MQTT.Host, p.MQTT.Port, p.MQTT.TLS = host, posted["mqtt.port"], slices.Contains([]string{"1", "on", "true"}, posted["mqtt.tls"])
+			}
 			stored := sysMQTTOf(st.Value)
 			p.MQTT.StoredHost, p.MQTT.StoredPort, p.MQTT.StoredTLS = stored.Host, stored.Port, stored.TLS
 		case "MQTT_CA":
@@ -617,6 +623,11 @@ func (h *handler) sysSave(w http.ResponseWriter, r *http.Request) {
 	// shown is what the page shows again after a refused save: the values, and the keep option as ticked.
 	shown := func() map[string]string {
 		m := maps.Clone(values)
+		for k, v := range extra { // the broker parts still here were refused (a composed URL removes them): draw them as typed
+			if slices.Contains(mqttPartKeys, k) {
+				m[k] = v
+			}
+		}
 		if slices.Contains(reuse, "MQTT_PASSWORD") {
 			m["reuse.MQTT_PASSWORD"] = "1"
 		}
@@ -1084,13 +1095,17 @@ func sysAuthModeWords(mode string) string {
 	return mode
 }
 
+// sysMaxDays is the most days a time.Duration holds as hours (about 292 years).
+const sysMaxDays = uint64(math.MaxInt64 / int64(24*time.Hour))
+
 // sysDaysPosted is what a days field posts as a duration: a whole number of days becomes that many hours, which is
 // the form config parses and stores ("365" is "8760h"), so the environment format and the stored value stay as they
 // were and config stays the only validator. Anything else (a value with a unit, a fraction, text) is posted as it was
-// typed and judged by config as before.
+// typed and judged by config as before. So is a count of days whose hours no time.Duration holds (sysMaxDays): turned
+// into hours it would be refused with a number the person never typed, and the field would come back showing it.
 func sysDaysPosted(v string) string {
 	n, err := strconv.ParseUint(v, 10, 32)
-	if err != nil {
+	if err != nil || n > sysMaxDays {
 		return v
 	}
 	return strconv.FormatUint(n*24, 10) + "h"
