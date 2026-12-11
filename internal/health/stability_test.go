@@ -599,6 +599,45 @@ func TestRestartCheckDropsBootCountTheDeviceDidNotVouchFor(t *testing.T) {
 	}
 }
 
+// Why (#1671): the identity check of the restart check's Status 1 is no poll, and over MQTT it waits a fixed 1.5 s
+// window for every reply on the topic. Held inside a poll slot (PollParallel, 4), the baseline checks after a start
+// kept the slots through those windows and the first polls of the other devices waited for them: their link and
+// signal facts came seconds late (measured in the e2e of the Stability card). The slot must be free while it runs.
+func TestRestartCheckFreesItsPollSlotForTheIdentityCheck(t *testing.T) {
+	h, _, fs := stabilityHarness(t, false, httpDev(1))
+	var asked, slotFree bool
+	h.svc.d.VerifyRead = func(context.Context, model.Device, *transport.Trace) error {
+		asked = true
+		taken := 0
+	take:
+		for range cap(h.svc.sem) { // a poll takes a slot the same way; all of them must be free with one device
+			select {
+			case h.svc.sem <- struct{}{}:
+				taken++
+			default:
+				break take
+			}
+		}
+		slotFree = taken == cap(h.svc.sem)
+		for range taken {
+			<-h.svc.sem
+		}
+		return nil
+	}
+	h.svc.reload(h.ctx, h.clk.Now())
+	h.step() // first reading: baseline
+	h.step() // runs the baseline Status 1
+	if !asked {
+		t.Fatal("the restart check never asked for the identity check")
+	}
+	if !slotFree {
+		t.Errorf("the restart check held a poll slot through its identity check")
+	}
+	if got := fs.all(); len(got) != 1 || got[0].BootCount != 41 {
+		t.Fatalf("rows stored: %+v, want one with the vouched BootCount 41", got)
+	}
+}
+
 // Why (#1671): VerifyRead vouches only for the reads recorded in the trace it is given, so the restart check's Status 1
 // must run under that trace. Run outside it, the real check refuses the empty trace, every restart is stored with
 // BootCount 0 and no reason, unseen restarts are never derived and every deliberate restart (#1308) counts. This uses

@@ -109,7 +109,10 @@ test("a device with a weak link shows Weak Wi-Fi on the overview, the list and t
   // the drops and the signal of the last 24 hours are the Wi-Fi card's (#1112)
   await expect(page.locator("#devconn")).toContainText("14 times since the last restart");
   await expect(page.locator("#devconn")).toContainText("Signal, last 24 hours");
-  await expect(card.locator(".stab-boots li")).toHaveCount(1); // the restart TasmoFleet noted when it first saw the device
+  // the restart TasmoFleet noted when it first saw the device: the restart check stores it only after the identity
+  // check of its Status 1 (#1671), which can come after the Wi-Fi verdict, so reload until it is there
+  await cardShows(page, "Recent restarts");
+  await expect(card.locator(".stab-boots li")).toHaveCount(1);
   await shot(page, "overview-weakwifi-1280");
 
   await page.goto(app.url + "/devices");

@@ -6,6 +6,7 @@ import (
 	"log/slog"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/hellwand/tasmofleet/internal/model"
@@ -170,10 +171,15 @@ func (s *Service) checkBoot(ctx context.Context, id model.DeviceID) {
 	}()
 	select {
 	case s.sem <- struct{}{}:
-		defer func() { <-s.sem }()
 	case <-ctx.Done():
 		return
 	}
+	// The poll slot is given back before the identity check (#1671): that check is no poll, and over MQTT it waits a
+	// fixed window for every reply on the topic; held through it, the checks after a start delayed the other devices'
+	// first polls.
+	var freeOnce sync.Once
+	freeSlot := func() { freeOnce.Do(func() { <-s.sem }) }
+	defer freeSlot()
 	s.mu.Lock()
 	ds := s.devs[id]
 	if ds == nil {
@@ -257,6 +263,7 @@ func (s *Service) checkBoot(ctx context.Context, id model.DeviceID) {
 	}
 	s.publish(ds)
 	s.mu.Unlock()
+	freeSlot()
 	if !s.vouched(ctx, dev, read) {
 		if ctx.Err() != nil {
 			return // shut down during the check: nothing stored, as on a failed read
