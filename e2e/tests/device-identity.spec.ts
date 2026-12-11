@@ -145,8 +145,8 @@ for (const width of [375, 412]) {
 }
 
 // #1112 (A2-016): a long Identity value (Hostname, MQTT topic, the firmware version) is a KVRow Wide: on a phone it takes
-// the whole row with its label above it. Without that rule the value sat in a column of about 200 px beside the 118 px
-// label and a 40 character topic broke in the middle of a word.
+// the whole row with its label above it. Without that rule the value sat in a column of about 200 px beside the key column
+// (136 px on phones) and a 40 character topic broke in the middle of a word.
 test("identity card at 375: a long value sits below its label", async ({ browser, page: plain }) => {
   await openDevice(plain);
   const { context, page } = await touchDevice(browser, 375);
@@ -179,7 +179,7 @@ for (const width of [375, 412, 1280]) {
             if (!btn || !label) return null;
             const range = document.createRange();
             range.selectNodeContents(label);
-            // the icon follows the label's last word: a label that wraps in the 118 px key column ("Settings memory used")
+            // the icon follows the label's last word: a label that wraps in the key column (136 px on phones, "Settings memory used")
             // keeps it on its last line, and what #680 forbids is an icon on a line of its own below the label
             const rects = range.getClientRects();
             const line = rects[rects.length - 1];
