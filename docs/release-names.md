@@ -46,7 +46,7 @@ runs out, add more. Facts below are taken from Wikipedia; a detail that could no
 35. **Jeddah Light** (assigned to 0.55): Jeddah, Saudi Arabia. Built in 1990, 131 m tall; a credible claim to the world's tallest lighthouse.
 36. **Cape Palliser** (assigned to 0.56): Wellington region, New Zealand. Lit in 1897; 258 steps lead up the cliff to it.
 37. **Tillamook Rock** (assigned to 0.57): off Oregon, USA. Lit in 1881 and deactivated in 1957; nicknamed "Terrible Tilly".
-38. **Peggys Point**: Peggys Cove, Nova Scotia, Canada. Built in 1915; one of the most photographed lighthouses in Canada.
+38. **Peggys Point** (assigned to 0.58): Peggys Cove, Nova Scotia, Canada. Built in 1915; one of the most photographed lighthouses in Canada.
 39. **Lindesnes**: Norway's southernmost mainland point. First lit in 1656; Norway's oldest lighthouse station.
 40. **Westerheversand**: Westerhever, North Frisia, Germany. Lit in 1908; it stands in the salt marsh between its two keepers' houses.
 41. **Fanad Head**: County Donegal, Ireland. First lit in 1817, after the frigate HMS Saldanha was wrecked below the headland in 1811.
