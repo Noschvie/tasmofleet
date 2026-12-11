@@ -4,6 +4,20 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.60.0 "Westerheversand" (2026-12-11)
+
+### Upgrade notes
+
+- Migration 0057 adds the column `environment` to `devices` (production, development or lab). Every existing device becomes production; no other data changes (#1335)
+
+### Added
+
+- **Each device can be marked as production, development or lab.** The Edit page has an Environment select after Tags. Every device starts as production, existing ones included; a network scan, the MQTT discovery or an import never changes the mark, and every change is in the audit log as an edit of the environment (#1335, thanks @Noschvie)
+- **The device list, its filter and the device page show each device's environment.** The device list has an Environment column after Status, on by default (PROD stands out, DEV and LAB are muted); the phone cards and the device page header show the same tag next to the status. The filter bar of the device list and of Device backups has an Environment select that combines with the other filters, for example Lab and Offline. A column layout you saved earlier shows the new column at the end of its unpinned columns; hide it in Columns if you do not want it (#1335, thanks @Noschvie)
+- **The dashboard's Offline tile says how many of the offline devices are production.** The tile keeps its number and its link. While at least one offline device is marked development or lab, its hint reads, for example, "3 production · 9 development or lab" instead of "not reachable"; the two numbers add up to the tile's value. Development and lab devices still count in the Offline tile and in Needs attention; a later release lets only production devices degrade the status, see #1343 (#1335, thanks @Noschvie)
+- **The device page shows the MQTT host a device really uses, and flags it when it is not TasmoFleet's broker.** The Identity card has an MQTT host row (`host:port`, port 0 shown as 1883) and a neutral "Differs from broker host" badge when that host shares no name or address with the broker host configured in TasmoFleet; ports 1883 and 8883 of one broker count as the same broker. The badge compares with the configured broker host only, not with the aliases heard on the broker (#597), and it stays off while MQTT is off. Known limit: every device is flagged when the broker host configured in TasmoFleet shares no address with the host the devices use, for example a loopback address for a broker on the same machine, or a container or add-on service name (#1330, thanks @Noschvie)
+- **The device list has an optional Tags column.** Show it in Columns, like OTA URL and Group topic. Each tag is a link that narrows the list to the devices with that tag, as the Tag select does, and keeps your search, the other filters and the sort; the column sorts by the tags as they are listed. Setting tags on several devices at once follows in 0.61.0, see #1621 (#1006, thanks @Noschvie)
+
 ## 0.59.1 "Lindesnes" (2026-12-11)
 
 ### Changed
