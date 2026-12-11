@@ -229,17 +229,22 @@ feed:
 	}
 	close(jobs)
 	wg.Wait()
-	s.mu.Lock()
-	s.st.FinishedAt = m.clk.Now()
-	s.st.State = ScanDone
+	state := ScanDone
 	if ctx.Err() != nil {
-		s.st.State = ScanCancelled
+		state = ScanCancelled
 	}
-	hits, state := len(s.st.Hits), s.st.State
+	s.mu.Lock()
+	hits := len(s.st.Hits)
 	s.mu.Unlock()
-	s.cancel()
+	// The scan_end audit is written before the scan shows as finished, so whoever sees Done or Cancelled
+	// also finds the audit event (the unit test checked it right after Done and lost the race).
 	m.audit(context.WithoutCancel(ctx), s.st.Actor, "discovery.scan_end", "scan:"+string(s.st.ID),
 		map[string]any{"state": string(state), "hits": hits}, nil)
+	s.mu.Lock()
+	s.st.FinishedAt = m.clk.Now()
+	s.st.State = state
+	s.mu.Unlock()
+	s.cancel()
 }
 
 // probe asks one address for Status 2 and, if a Tasmota answers, Status 5.
