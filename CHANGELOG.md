@@ -4,6 +4,21 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.59.0 "Lindesnes" (2026-12-11)
+
+### Changed
+
+- **Text, links and status colours meet the enhanced 7:1 contrast, and the focus ring inside menus, segmented controls and text fields is 3 px wide.** In the light and the dark theme, secondary text, links, the primary and the destructive button, the ok, warning, danger and neutral text colours, the console hint and the dim terminal text are raised from the AA contrast to 7:1 (WCAG 1.4.6). A focus ring drawn inside a clipping container is 3 px wide (WCAG 2.4.13); rings outside the control stay 2 px (#1269)
+- **Small controls are easier to hit and buttons sit further apart.** The info button, "Reset to default", the select boxes of the tables (select-all included), the Copy buttons, the device header's update button, the crumb links, the table links, the setting switches, the toast's close button, the sign-in brand link and a linked badge are at least 28 px targets with a mouse and 44 px on a phone; the console's folded reply is a 44 px target on a phone. Buttons side by side are 12 px apart (#1270, #1391)
+
+### Fixed
+
+- **A Power command sent right after a Backlog that switched the same relay is no longer answered by the Backlog's echo.** Over MQTT, a default Tasmota follows the reply of a Power part with a plain `stat/<topic>/POWER2` echo. After a Backlog whose parts had all answered (for example `Backlog TelePeriod 60; Power2 ON`, then `Power2 OFF`), that echo could answer the next Power command and show the relay in the wrong state. The device's topic is now held 600 ms after the last reply of a Backlog with a Power part (10 s at most) and the echo is dropped; a Backlog without a Power part gives the topic back at once. A `Delay` longer than 10 s inside a Backlog stays a known limit (#1696)
+- **A restart announced on a topic that another device also uses no longer writes that device's boot count and restart reason.** Such an INFO3 still counts as one restart, but a foreign restart can no longer add a step to the restart history or make a crash look deliberate (#1692)
+- **Restore reads the group topics of a device stored by hostname.** After a restore, the group topics of such a device are read and stored before the verifying backup, instead of being refused as a changed device and left to the background reader (#1700)
+- **The audit log names a changed setting by a noun.** A summary no longer reads "Changed setting: Keep audit entries for" or "Send when and 2 more": nine settings whose form label starts a sentence (the firmware, HTTP check, settings reread and device report intervals, the audit entry age limit, the update notice filter, the e-mail recipients, the settings memory warning level and the minimum backup age) are listed under a noun; the settings page keeps its labels (#1698)
+- CI: a flaky e2e test of the device list's sideways scroll is fixed; the table itself kept its scroll across live refreshes (#1656)
+
 ## 0.58.0 "Peggys Point" (2026-12-11)
 
 ### Fixed

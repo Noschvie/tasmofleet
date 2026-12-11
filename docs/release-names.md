@@ -47,7 +47,7 @@ runs out, add more. Facts below are taken from Wikipedia; a detail that could no
 36. **Cape Palliser** (assigned to 0.56): Wellington region, New Zealand. Lit in 1897; 258 steps lead up the cliff to it.
 37. **Tillamook Rock** (assigned to 0.57): off Oregon, USA. Lit in 1881 and deactivated in 1957; nicknamed "Terrible Tilly".
 38. **Peggys Point** (assigned to 0.58): Peggys Cove, Nova Scotia, Canada. Built in 1915; one of the most photographed lighthouses in Canada.
-39. **Lindesnes**: Norway's southernmost mainland point. First lit in 1656; Norway's oldest lighthouse station.
+39. **Lindesnes** (assigned to 0.59): Norway's southernmost mainland point. First lit in 1656; Norway's oldest lighthouse station.
 40. **Westerheversand**: Westerhever, North Frisia, Germany. Lit in 1908; it stands in the salt marsh between its two keepers' houses.
 41. **Fanad Head**: County Donegal, Ireland. First lit in 1817, after the frigate HMS Saldanha was wrecked below the headland in 1811.
 42. **Lange Jaap**: Den Helder, Netherlands. Built in 1877; at about 63 m the tallest cast-iron lighthouse in Europe.
