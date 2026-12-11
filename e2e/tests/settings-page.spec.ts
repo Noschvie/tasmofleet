@@ -593,9 +593,28 @@ test("a refused days value keeps its unit", async ({ page }) => {
 // single sign-on to be selected.
 test.describe("with local accounts", () => {
   let local: App;
-  test.beforeAll(async () => {
+  test.beforeAll(async ({ browser }) => {
     local = await startApp({ env: { TASMOFLEET_ALLOW_INSECURE_HTTP: "true" } });
     local.cli(["user", "passwd", "--create", "--role", "admin", "settings-admin"], "e2e-fake-password-1\n");
+    // A new installation sends its first admin to the setup (#1693), and startApp cannot finish it for a stack
+    // with local accounts (it holds no account when it starts). The first admin does, through the product's own
+    // forms, then switches back to Full: Simple mode hides the Sign-in tab these tests read.
+    const ctx = await browser.newContext();
+    try {
+      const page = await ctx.newPage();
+      await page.goto(local.url + "/login");
+      await page.getByLabel("Username").fill("settings-admin");
+      await page.getByLabel("Password").fill("e2e-fake-password-1");
+      await page.getByRole("button", { name: "Sign in" }).click();
+      await expect(page).toHaveURL(/\/setup$/);
+      await page.getByRole("button", { name: "Finish setup" }).click();
+      await expect(page.getByRole("heading", { name: "Dashboard", exact: true })).toBeVisible();
+      await page.goto(local.url + "/settings/system?tab=general");
+      await page.locator("#card-uimode").getByRole("button", { name: "Switch to Full mode" }).click();
+      await expect(page.getByText("Full mode is on.")).toBeVisible();
+    } finally {
+      await ctx.close();
+    }
   });
   test.afterAll(async () => {
     await local?.stop();
