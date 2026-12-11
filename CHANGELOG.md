@@ -4,6 +4,16 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.59.1 "Lindesnes" (2026-12-11)
+
+### Changed
+
+- **Text is larger on phones, and lines have more room at every width.** On screens narrower than 45rem, body text, controls and card headings are 17 px (Apple's Body size), secondary lines 15 px, hints 13 px and badges 12 px, and the titles grow with them; desktop keeps its text sizes. Text has a line height of 1.5 and headings and titles 1.3 at every width (WCAG 1.4.8), so desktop pages are a few pixels taller; the compact device header keeps 1.25 and the number in a stat tile 1.2. This visible change ships in a patch release on purpose, as the last part of the 0.59 accessibility work (#1271)
+
+### Fixed
+
+- **A new installation whose container sets the device networks now leads its first admin to the setup and starts in Simple mode.** An installation with no finished setup and no device is new, however its device networks are set: the dashboard sends an admin who signs in by trusted header, OIDC, a local account or Home Assistant ingress to the setup, and finishing the setup stores Simple mode (a mode fixed by the container still wins). Before, `TASMOFLEET_DEVICE_NETWORKS` made the dashboard skip the setup, which stayed reachable only by its address or the first-start link. An installation that already holds devices keeps its mode: it is not sent into the setup, and finishing the setup by its address no longer changes the mode. The setup page no longer ticks the network scan when the field holds a range wider than one scan covers, and says when the field shows the stored value instead of a suggestion (#1693)
+
 ## 0.59.0 "Lindesnes" (2026-12-11)
 
 ### Changed
