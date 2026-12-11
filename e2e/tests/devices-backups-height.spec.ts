@@ -56,8 +56,9 @@ test("the page opens on Needs attention, paged at 25, and All lists the whole fl
 // Why (#1127): the Settings only and Partial badges of the Files column link to the device's backups. The generic
 // table-cell link rule (accent text, a 44 px box on a phone) would turn them into blue text on the badge tone and, on
 // a phone, a 43 px block: a linked badge must keep its tone colour and its 20 px look at both widths, and its touch
-// target (an ::after) must not make the row any taller.
-for (const [width, label] of [[375, "phone"], [1280, "desktop"]] as const) {
+// target (an ::after) must not make the row any taller. #1270: the target is --ctl-xs high (28 px with a pointer, 44 px
+// on a phone) and must not cover the next row's device link, which on a phone starts 9 px below the badge.
+for (const [width, label, target] of [[375, "phone", 44], [1280, "desktop", 28]] as const) {
   test(`a linked Files badge keeps its tone colour and its 20 px look at ${width} px (${label})`, async ({ page }) => {
     await page.setViewportSize({ width, height: 900 });
     await page.goto(fleet.app.url + "/devices/backups?filter=all");
@@ -69,7 +70,7 @@ for (const [width, label] of [[375, "phone"], [1280, "desktop"]] as const) {
     await expect
       .poll(
         () =>
-          badge.evaluate((el) => {
+          badge.evaluate((el, target) => {
             el.scrollIntoView({ block: "center" }); // elementFromPoint answers null outside the viewport
             const cs = getComputedStyle(el);
             const r = el.getBoundingClientRect();
@@ -86,13 +87,18 @@ for (const [width, label] of [[375, "phone"], [1280, "desktop"]] as const) {
               notAccent: cs.color !== link.color,
               height: r.height < 24,
               noUnderline: cs.textDecorationLine === "none",
-              // the hit area is 28 px (a 20 px badge and 4 px each way): the points 3 px above and below it are the
-              // badge, 8 px below it is not (the next row's device link must stay reachable)
-              hit: [at(r.top - 3), at(r.bottom + 3), at(r.bottom + 8)].join(),
+              // the hit area is the target height: 4 px below the 20 px badge and the rest above it. The points 1 px
+              // inside its top and 3 px below the badge are the badge; 2 px above it and 8 px below the badge are not (the
+              // next row's device link must stay reachable)
+              hit: [at(r.top - (target - 24) - 2), at(r.top - (target - 24) + 1), at(r.bottom + 3), at(r.bottom + 8)].join(),
+              nextLinkFree: (() => {
+                const next = el.closest("tr")!.nextElementSibling?.querySelector("a");
+                return !next || next.getBoundingClientRect().top >= r.bottom + 4;
+              })(),
             };
-          }),
-        { message: "the badge's text is its tone colour (not the cell-link accent), 20 px high, and its touch target is 28 px" },
+          }, target),
+        { message: `the badge's text is its tone colour (not the cell-link accent), 20 px high, and its touch target is ${target} px` },
       )
-      .toEqual({ ownColour: true, notAccent: true, height: true, noUnderline: true, hit: "true,true,false" });
+      .toEqual({ ownColour: true, notAccent: true, height: true, noUnderline: true, hit: "false,true,true,false", nextLinkFree: true });
   });
 }

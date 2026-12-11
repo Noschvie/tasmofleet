@@ -72,10 +72,18 @@ test("desktop: the compliance column stays 230 px so rule names and scopes do no
   expect(w, "compliance cell width").toBeLessThanOrEqual(232);
   for (const label of ["Rule", "Applies to"]) {
     const c = page.locator(`section#rules td[data-label="${label}"]`).first();
+    // the lines of its text: a range over the whole cell also returns the box of the 28 px cell link (#1270),
+    // whose top is above its text's line on the same line
     const lines = await c.evaluate((e) => {
-      const r = document.createRange();
-      r.selectNodeContents(e);
-      return new Set([...r.getClientRects()].map((q) => Math.round(q.top))).size;
+      const tops = new Set<number>();
+      const walk = document.createTreeWalker(e, NodeFilter.SHOW_TEXT);
+      for (let n = walk.nextNode(); n; n = walk.nextNode()) {
+        if (!n.textContent?.trim()) continue;
+        const r = document.createRange();
+        r.selectNodeContents(n);
+        for (const q of r.getClientRects()) tops.add(Math.round(q.top));
+      }
+      return tops.size;
     });
     expect(lines, `${label} stays on one line`).toBe(1);
   }

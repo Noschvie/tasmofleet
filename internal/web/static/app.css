@@ -10706,7 +10706,8 @@ html:has(dialog#dlg-txn:modal) body {
 .add-table th.sel,
 .add-table td.sel {
   width: auto;
-  padding: 0 var(--sp-10) 0 var(--sp-14);
+  /* the 44 px column holds the 28 px label (.hit, --ctl-xs) whole; the box keeps its place, 24 px in (#1270) */
+  padding: 0 var(--sp-6) 0 var(--sp-10);
 }
 .add-table input[type="checkbox"] {
   width: 15px;
@@ -12595,7 +12596,8 @@ a.sys-sum[aria-current] {
 /* The Partial and Settings only badges of the Files column link to the device's backups (#1127). A table cell link is
    accent text with a 44 px phone box; the badge keeps its tone colour and its 20 px look, so the hover is a slightly darker badge and
    the touch target is an ::after that grows the hit area to --ctl-xs (28 px, 44 px on a phone) without changing the
-   badge's box (more would reach the next row's device link, 5 px below, on a desktop) */
+   badge's box. It reaches 4 px below the badge and the rest above it: on a phone the next row's device link starts
+   9 px below the badge, and an even split (12 px each way) covered its top edge */
 .syspage.bk-page .bk-table td a.bdg {
   color: var(--t-fg);
   font-weight: 500;
@@ -12611,7 +12613,7 @@ a.sys-sum[aria-current] {
 .syspage.bk-page .bk-table td a.bdg::after {
   content: "";
   position: absolute;
-  inset: calc((20px - var(--ctl-xs)) / 2) 0; /* the badge is 20 px high: 28 px with a pointer, 44 px on a phone (#1270) */
+  inset: calc(24px - var(--ctl-xs)) 0 -4px; /* the badge is 20 px high: 28 px with a pointer, 44 px on a phone (#1270) */
 }
 
 .syspage.bk-page .bk-table td[data-label="Files"] {

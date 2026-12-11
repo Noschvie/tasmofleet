@@ -47,6 +47,7 @@ function* files(dir: string): Generator<string> {
 /** textOf is the text a <th> shows: its content without tags and without template expressions. */
 const textOf = (html: string) => {
   const noExpr = html
+    .replace(/^[ \t]*(?:else if|if|for|switch|case)\b[^\n]*\{[ \t]*$/gm, "") // a statement on its own line may compare with < or > ("if p.Pickable > 0 {")
     .replace(/\b(?:else if|if|for|switch|case)\b[^{<>]*\{/g, "") // a templ if/for block opens with a brace that has no partner in the text
     .replace(/\{[^}]*\}/g, "")
     .replace(/[{}]/g, "");
