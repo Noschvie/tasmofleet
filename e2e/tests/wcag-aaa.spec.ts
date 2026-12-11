@@ -193,13 +193,30 @@ test.describe("target sizes and spacing (#1270)", () => {
    * probe is support/target.ts's hitBox for a control with rounded corners: the corners of the size x size box are probed
    * where a rounded corner still is (a point 0.3 radii inside, the circle's own inset), so a 44 px button with a 7 px
    * radius is not failed for the 2 px its corner rounds away. The edge midpoints stay a hair inside the edge.
+   * The box is centred on the hit area, not on the drawing: WCAG 2.5.5 asks for a 44 x 44 target, not one centred on
+   * what is drawn, and the linked badge's ::after reaches further above it than below, so it ends before the next row's
+   * device link (devices-backups-height.spec.ts). The hit area is the run of points along the drawing's centre lines
+   * that answer to the element.
    */
   async function probe(loc: Locator, size: number): Promise<string[]> {
     await loc.evaluate((el) => el.scrollIntoView({ block: "center" }));
     return loc.evaluate((el, n) => {
       const r = el.getBoundingClientRect();
-      const cx = r.x + r.width / 2;
-      const cy = r.y + r.height / 2;
+      const mid = (x: number, y: number, dx: number, dy: number) => {
+        const on = (k: number) => {
+          const hit = document.elementFromPoint(x + dx * k, y + dy * k);
+          return !!hit && el.contains(hit);
+        };
+        let lo = 0;
+        let hi = 0;
+        while (lo > -n && on(lo - 1)) lo--;
+        while (hi < n && on(hi + 1)) hi++;
+        return (lo + hi) / 2;
+      };
+      const dx0 = r.x + r.width / 2;
+      const dy0 = r.y + r.height / 2;
+      const cx = dx0 + mid(dx0, dy0, 1, 0);
+      const cy = dy0 + mid(dx0, dy0, 0, 1);
       const d = n / 2 - 0.5;
       const round = (parseFloat(getComputedStyle(el).borderTopLeftRadius) || 0) * 0.3;
       const c = d - round;
