@@ -2467,19 +2467,21 @@ token bound to the command line and the device list. The send runs as a `command
 result, "Retry failed", audit). The options are "Wait up to 5 s for each response" and "One device at a time". There is no configurable
 allowlist: the console policy (`cmdpolicy`) decides.
 
-"Edit…" (admins, #1621) is the one bulk action that is not a device action: it adds and removes tags and sets the environment
-on the selected devices, and it changes only what TasmoFleet stores. Nothing is sent to any device, over MQTT or HTTP, so it
+"Edit…" (admins, #1621) is the one bulk action that is not a device action: it adds and removes tags, sets the environment
+and moves to another location (#1341) on the selected devices, and it changes only what TasmoFleet stores. Nothing is sent to any device, over MQTT or HTTP, so it
 does not use `bulkScope`, offline devices are included (the button is tagged `data-needs-selection`, never
 `data-needs-device`), and no token exists. One route, `POST /devices/bulk/edit`, serves three steps: the form (a request with
 `dialog=1` only ever draws the form), the preview (each selected device read from the inventory, with its tags and environment
-as before to after, "No change", or "Refused" with the reason) and the save. The values are carried in the dialog's own fields
+(and its location when the edit moves devices) as before to after, "No change", or "Refused" with the reason) and the save. The values are carried in the dialog's own fields
 and parsed again at every step with the same rules: Add follows the store's tag rule (`inventory.NormaliseTags`), Remove is
-trimmed and matches the stored tag exactly, Environment is `model.Environments()` or empty, and a tag in both lists, an unknown
-environment or an empty edit (no tag and no environment) is a field error (422; a post from the dialog's own form is answered 200 with the
+trimmed and matches the stored tag exactly, Environment is `model.Environments()` or empty, "Move to location" is a listed
+location or empty (the field is drawn only while more than one location exists), and a tag in both lists, an unknown
+environment, a location that no longer exists or an empty edit is a field error (422; a post from the dialog's own form is answered 200 with the
 error in the dialog, because the dialog's script draws only successful answers). Preview and save judge a device by the same
 two steps: the edit applied to the record just read, then `Manager.Check` (the store's `validate` on a copy: normalised result
 or refusal, no write, no audit, no network). The save writes each device that changes with `UpdateIf(read, next)`, one
-`device.update` audit row and one event per saved device, none for a device that does not change or is refused. A conflict is
+`device.update` audit row and one event per saved device, none for a device that does not change or is refused. A location
+deleted between the save's own list read and a write refuses that device (`inventory.ErrUnknownLocation`, with its failed audit row). A conflict is
 read and applied again up to `editTries` times, like the edit form (#502); a device that keeps changing is reported "Changed
 meanwhile", a deleted one "Deleted meanwhile", a store failure "Not saved" (logged). The save runs to the end when the
 person closes the tab. Without JavaScript the same steps are pages.

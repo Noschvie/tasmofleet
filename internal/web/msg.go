@@ -254,4 +254,5 @@ const (
 	msgBulkEditAudited       = "Each saved device has one entry in the audit log."
 	msgBulkEditNothingSent   = "Nothing was sent to the devices."
 	msgBulkEditDeviceDeleted = "This device was deleted."
+	msgBulkEditLocationGone  = "The chosen location no longer exists. Choose another one."
 )

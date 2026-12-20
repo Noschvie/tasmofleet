@@ -33,7 +33,7 @@ type bulkEditFleet struct {
 	garage, attic, valve, pond model.DeviceID
 }
 
-func newBulkEditFleet(t *testing.T, wrap func(*inventory.Manager) inventory.Service) *bulkEditFleet {
+func newBulkEditFleet(t *testing.T, wrap func(*inventory.Manager) inventory.Service, more ...func(*Deps)) *bulkEditFleet {
 	t.Helper()
 	dir := t.TempDir()
 	box, err := secretbox.LoadOrCreate(dir)
@@ -46,7 +46,7 @@ func newBulkEditFleet(t *testing.T, wrap func(*inventory.Manager) inventory.Serv
 	}
 	t.Cleanup(func() { _ = st.Close() })
 	f := &bulkEditFleet{aud: &fakeAudit{}, cmd: &fakeCmd{}, fb: &fakeBatch{}, fbk: &fakeBackupBatch{}}
-	f.inv, err = inventory.New(inventory.Options{Store: st, Audit: f.aud, Networks: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/24")}})
+	f.inv, err = inventory.New(inventory.Options{Store: st, Locations: st, Audit: f.aud, Networks: []netip.Prefix{netip.MustParsePrefix("10.0.0.0/24")}})
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -72,6 +72,9 @@ func newBulkEditFleet(t *testing.T, wrap func(*inventory.Manager) inventory.Serv
 	f.e = setupWith(t, func(d *Deps) {
 		d.Inventory, d.Recorder, d.Audit = inv, f.aud, f.aud
 		d.DeviceCmd, d.CommandBatch, d.BackupBatch = f.cmd, f.fb, f.fbk
+		for _, m := range more {
+			m(d)
+		}
 	})
 	f.e.health[f.garage] = model.Health{DeviceID: f.garage, State: model.HealthOnline, LastSeen: time.Now()}
 	f.e.health[f.attic] = model.Health{DeviceID: f.attic, State: model.HealthOffline, LastSeen: time.Now()}
@@ -640,4 +643,137 @@ func manyTags(n int) string {
 		t = append(t, fmt.Sprintf("n%02d", i))
 	}
 	return strings.Join(t, ",")
+}
+
+// newMoveFleet is the example fleet with the real locations of its inventory and a second one, Workshop.
+func newMoveFleet(t *testing.T) (*bulkEditFleet, model.LocationID) {
+	t.Helper()
+	var d *Deps
+	f := newBulkEditFleet(t, nil, func(deps *Deps) {
+		deps.Locations = deps.Inventory.(Locations)
+		d = deps
+	})
+	id, err := d.Locations.CreateLocation(t.Context(), "seed", "Workshop")
+	if err != nil {
+		t.Fatal(err)
+	}
+	f.aud.mu.Lock()
+	f.aud.events = nil
+	f.aud.mu.Unlock()
+	return f, id
+}
+
+// Why (#1341): a move is an edit like the others. The preview shows where each device is and would be, the save moves it
+// with one audit row that carries every changed field and both names, and nothing is sent to a device.
+func TestBulkEditMovesDevicesToALocation(t *testing.T) {
+	f, shop := newMoveFleet(t)
+	to := strconv.FormatInt(int64(shop), 10)
+	ids := []model.DeviceID{f.garage, f.attic}
+	_, form := f.dialogPost(t, f.form("", ids, "", "", "", "dialog", "1"))
+	if got := plain(form); !strings.Contains(got, "Move to location Leave as is Home base Workshop") {
+		t.Fatalf("the form offers every location: %s", got)
+	}
+	_, body := f.dialogPost(t, f.form("preview", ids, "bench", "", "", "location", to))
+	for _, name := range []string{"Garage Door", "Attic Fan"} {
+		if got := editCell(t, editRow(t, body, name), "Location"); got != "Home base → becomes Workshop" {
+			t.Errorf("%s: %q", name, got)
+		}
+	}
+	if !strings.Contains(body, `name="location" value="`+to+`"`) || f.stored(t, f.garage).LocationID != model.HomeLocation {
+		t.Fatal("the preview carries the location and moves nothing")
+	}
+	if code, body := f.dialogPost(t, f.form("save", ids, "bench", "", "", "location", to)); code != 200 || !strings.Contains(plain(body), "Saved 2 devices") {
+		t.Fatalf("%d %s", code, plain(body))
+	}
+	for _, id := range ids {
+		if got := f.stored(t, id); got.LocationID != shop || !slices.Contains(got.Tags, "bench") {
+			t.Errorf("device %d: location %d, tags %v", id, got.LocationID, got.Tags)
+		}
+	}
+	if got := f.stored(t, f.pond).LocationID; got != model.HomeLocation {
+		t.Errorf("a device that was not selected moved to %d", got)
+	}
+	f.aud.mu.Lock()
+	defer f.aud.mu.Unlock()
+	if len(f.aud.events) != 2 {
+		t.Fatalf("one audit row per device: %+v", f.aud.events)
+	}
+	for _, ev := range f.aud.events {
+		detail := fmt.Sprint(ev.Detail)
+		for _, want := range []string{"location", "tags", "Home base", "Workshop"} {
+			if !strings.Contains(detail, want) {
+				t.Errorf("the audit row lacks %q: %s", want, detail)
+			}
+		}
+	}
+	f.sent(t)
+}
+
+// Why: a device that is in the location already has nothing to change; writing it would add a false audit row.
+func TestBulkEditMoveLeavesADeviceThatIsThereAlready(t *testing.T) {
+	f, _ := newMoveFleet(t)
+	_, body := f.dialogPost(t, f.form("save", []model.DeviceID{f.garage}, "", "", "", "location", "1"))
+	if !strings.Contains(plain(body), "Garage Door No change") || len(f.updates()) != 0 {
+		t.Fatalf("%s, updates %v", plain(body), f.updates())
+	}
+}
+
+// Why: a location can be deleted while the dialog is open. Nothing may be saved then, not even the other fields, and
+// the person is told why and can choose again. A crafted value is no location either.
+func TestBulkEditToALocationThatIsGoneSavesNothing(t *testing.T) {
+	f, _ := newMoveFleet(t)
+	for _, loc := range []string{"99", "0", "x"} {
+		for _, step := range []string{"preview", "save"} {
+			code, body := f.dialogPost(t, f.form(step, f.all(), "bench", "", "", "location", loc))
+			if code != 200 || !strings.Contains(plain(body), "The chosen location no longer exists. Choose another one.") || !strings.Contains(body, `name="add_tags"`) {
+				t.Errorf("%s to %q: %d %s", step, loc, code, plain(body))
+			}
+		}
+	}
+	if f.aud.mu.Lock(); len(f.aud.events) != 0 {
+		t.Errorf("audited %+v", f.aud.events)
+	}
+	f.aud.mu.Unlock()
+	if slices.Contains(f.stored(t, f.garage).Tags, "bench") {
+		t.Error("the tag was saved without the move")
+	}
+}
+
+// Why: the location can also go between the list this save read and the write. The store then refuses the device, and
+// the result says why in the same words. The fake lists a location that the store does not have.
+func TestBulkEditRefusesADeviceWhenTheLocationGoesDuringTheSave(t *testing.T) {
+	f := newBulkEditFleet(t, nil, func(d *Deps) { d.Locations = newFakeLocations(model.Location{ID: 7, Name: "Workshop"}) })
+	_, body := f.dialogPost(t, f.form("save", []model.DeviceID{f.garage}, "bench", "", "", "location", "7"))
+	if got := plain(body); !strings.Contains(got, "Garage Door Refused The chosen location no longer exists. Choose another one.") || strings.Contains(got, "audit log") {
+		t.Errorf("the result: %s", got)
+	}
+	if got := f.stored(t, f.garage); got.LocationID != model.HomeLocation || slices.Contains(got.Tags, "bench") {
+		t.Errorf("the refused device changed: %+v", got)
+	}
+}
+
+// Why: with only the home base there is nowhere to move to, so the dialog looks and works as it does without locations.
+func TestBulkEditHasNoLocationWhileThereIsOnlyOne(t *testing.T) {
+	f := newBulkEditFleet(t, nil, func(d *Deps) { d.Locations = newFakeLocations() })
+	ids := []model.DeviceID{f.garage}
+	_, form := f.dialogPost(t, f.form("", ids, "", "", "", "dialog", "1"))
+	_, preview := f.dialogPost(t, f.form("preview", ids, "bench", "", ""))
+	if strings.Contains(plain(form), "ocation") || strings.Contains(plain(preview), "Location") {
+		t.Errorf("a location shows: %s / %s", plain(form), plain(preview))
+	}
+	if _, body := f.dialogPost(t, f.form("save", ids, "bench", "", "")); !strings.Contains(plain(body), "Saved 1 device") {
+		t.Errorf("the save: %s", plain(body))
+	}
+}
+
+// Why: the list of locations is read before anything is written, so a failing store is an error page and not a half
+// saved selection.
+func TestBulkEditWithoutTheLocationListSavesNothing(t *testing.T) {
+	locs := newFakeLocations()
+	locs.Err["ListLocations"] = fmt.Errorf("secret store detail")
+	f := newBulkEditFleet(t, nil, func(d *Deps) { d.Locations = locs })
+	code, body := f.dialogPost(t, f.form("save", f.all(), "bench", "", ""))
+	if code != 500 || strings.Contains(body, "secret store detail") || len(f.updates()) != 0 {
+		t.Fatalf("%d, updates %v: %s", code, f.updates(), plain(body))
+	}
 }

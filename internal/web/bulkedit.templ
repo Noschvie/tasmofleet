@@ -46,7 +46,7 @@ templ bulkEditHidden(v bulkEditView) {
 	}
 }
 
-// bulkEditForm is the first step. One more field (Move to location, #1622) is one more label in the grid.
+// bulkEditForm is the first step. Move to location is there only while there is another location to move to.
 templ bulkEditForm(v bulkEditView) {
 	@bulkEditHidden(v)
 	<p class="udlg-body">{ v.Intro() }</p>
@@ -57,6 +57,9 @@ templ bulkEditForm(v bulkEditView) {
 		@ui.Field(ui.FieldData{Label: "Add tags", Name: "add_tags", Value: v.Input.Add, Help: "Comma separated. Tags a device has already stay once.", Error: v.fieldError("add_tags"), NoAutocapitalize: true, NoSpellcheck: true, Autocomplete: "off", Autofocus: v.fieldError("remove_tags") == ""})
 		@ui.Field(ui.FieldData{Label: "Remove tags", Name: "remove_tags", Value: v.Input.Remove, Help: "Comma separated, exactly as stored.", Error: v.fieldError("remove_tags"), NoAutocapitalize: true, NoSpellcheck: true, Autocomplete: "off", Autofocus: v.fieldError("remove_tags") != ""})
 		@ui.SelectField("Environment", "environment", v.EnvOptions())
+		if len(v.Locs) > 1 {
+			@ui.SelectField("Move to location", "location", v.LocOptions())
+		}
 	</div>
 	<div class="udlg-foot">
 		if v.Dialog {
@@ -75,6 +78,7 @@ templ bulkEditPreview(v bulkEditView) {
 	<input type="hidden" name="add_tags" value={ v.Input.Add }/>
 	<input type="hidden" name="remove_tags" value={ v.Input.Remove }/>
 	<input type="hidden" name="environment" value={ v.Input.Env }/>
+	<input type="hidden" name="location" value={ v.Input.Loc }/>
 	<p class="udlg-body"><b>{ v.PreviewHead() }</b> { v.PreviewTail() }</p>
 	<div class="table-scroll">
 		<table>
@@ -84,6 +88,9 @@ templ bulkEditPreview(v bulkEditView) {
 					<th scope="col">Device</th>
 					<th scope="col">Tags</th>
 					<th scope="col">Environment</th>
+					if v.Moves() {
+						<th scope="col">Location</th>
+					}
 				</tr>
 			</thead>
 			<tbody>
@@ -95,6 +102,9 @@ templ bulkEditPreview(v bulkEditView) {
 						</th>
 						<td data-label="Tags">@bulkEditCell(r, r.Outcome == outcomeChange || r.Outcome == outcomeSame, r.TagsChange, r.Tags)</td>
 						<td data-label="Environment" class="nowrap">@bulkEditCell(r, r.Outcome == outcomeChange || r.Outcome == outcomeSame, r.EnvChange, r.Env)</td>
+						if v.Moves() {
+							<td data-label="Location">@bulkEditCell(r, r.Outcome == outcomeChange || r.Outcome == outcomeSame, r.LocChange, r.Loc)</td>
+						}
 					</tr>
 				}
 			</tbody>

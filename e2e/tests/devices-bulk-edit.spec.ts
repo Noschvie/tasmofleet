@@ -151,3 +151,35 @@ test("Back is off while a save is being answered", async ({ page }) => {
   answer();
   await expect(dialog.getByRole("heading", { name: "Saved 1 device" })).toBeVisible();
 });
+
+// Why (#1341): moving a room's devices to another place is one step for the person and one audited change per device.
+test("two devices move to a second location, and the audit log has both moves", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.goto(app.url + "/devices/locations");
+  await page.locator(".loc-add input[name=name]").fill("Workshop");
+  await page.getByRole("button", { name: "Add location" }).click();
+  await expect(page.getByText("Location added.")).toBeVisible();
+
+  await open(page, 1280);
+  await deviceBox(page, dead).check();
+  await deviceBox(page, online).check();
+  await page.locator("[data-bulkbar]").getByRole("button", { name: "Edit…" }).click();
+  const dialog = page.locator("dialog#dlg-bulk");
+  await dialog.getByLabel("Move to location").selectOption({ label: "Workshop" });
+  await expectNoOverflow(page, "bulk move form");
+  await dialog.getByRole("button", { name: "Preview" }).click();
+  await expect(dialog.locator("tbody td[data-label=Location]", { hasText: "Workshop" })).toHaveCount(2);
+  await expectNoOverflow(page, "bulk move preview");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await expectNoOverflow(page, "bulk move preview on a phone");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await dialog.getByRole("button", { name: "Save 2 devices" }).click();
+  await expect(dialog.getByRole("heading", { name: "Saved 2 devices" })).toBeVisible();
+
+  await page.goto(app.url + "/devices/locations");
+  await expect(page.locator(".loc-list .urow", { hasText: "Workshop" })).toContainText("2 devices");
+  await page.goto(app.url + "/audit");
+  for (const name of [dead, online]) {
+    await expect(page.locator("tbody tr", { hasText: name }).filter({ hasText: "Changed the location" }).first()).toBeVisible();
+  }
+});

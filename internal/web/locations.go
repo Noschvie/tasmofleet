@@ -62,6 +62,16 @@ func locID(s string) (model.LocationID, bool) {
 	return model.LocationID(n), err == nil && n > 0
 }
 
+// locationName is the name of the location id in locs, "" when it is not among them.
+func locationName(locs []model.Location, id model.LocationID) string {
+	for _, l := range locs {
+		if l.ID == id {
+			return l.Name
+		}
+	}
+	return ""
+}
+
 func (h *handler) locationsGet(w http.ResponseWriter, r *http.Request) {
 	var lv locationsView
 	if id, ok := locID(r.URL.Query().Get("rename")); ok {

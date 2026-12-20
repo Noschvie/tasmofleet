@@ -17,7 +17,7 @@ import (
 	"github.com/hellwand/tasmofleet/internal/web/ui"
 )
 
-// Bulk "Edit" (#1621): add and remove tags and set the environment on the devices selected in the list. It
+// Bulk "Edit" (#1621): add and remove tags, set the environment and move to a location (#1341) on the devices selected in the list. It
 // changes what TasmoFleet stores about them and nothing else: no request goes to any device, over HTTP or
 // MQTT, so it does not use bulkScope (whose offline skip is a rule of the device actions) and an offline device
 // is edited like any other. Three steps share one route: the form, the preview (each device before -> after,
@@ -33,13 +33,15 @@ type bulkEditStore interface {
 
 // bulkEditInput is what the person typed, as posted. It is carried between the steps as it is, so Back and a
 // refused step show it again.
-type bulkEditInput struct{ Add, Remove, Env string }
+type bulkEditInput struct{ Add, Remove, Env, Loc string }
 
-// bulkEdit is the parsed edit: tags to add, tags to remove (exactly as stored) and the environment to set
-// ("" leaves it). The location of #1622 (Move to location) is one more field here and in the form.
+// bulkEdit is the parsed edit: tags to add, tags to remove (exactly as stored), the environment to set ("" leaves it)
+// and the location to move to (0 leaves it). Locs are the locations as listed for this request, for their names.
 type bulkEdit struct {
 	Add, Remove []string
 	Env         model.Environment
+	Loc         model.LocationID
+	Locs        []model.Location
 }
 
 // bulkEditProblem is input no device can take: the input it is about (a name of the form) and what to tell.
@@ -63,8 +65,10 @@ func tagsProblem() string {
 // parse reads the input by the same rules at every step (the preview's hidden fields are never trusted). Add
 // follows the store's tag rule; Remove is only trimmed, because it names tags that are stored already and a
 // long list there says nothing about the limit.
-func (in bulkEditInput) parse() (bulkEdit, *bulkEditProblem) {
-	e := bulkEdit{Add: tagList(in.Add), Remove: tagList(in.Remove), Env: model.Environment(in.Env)}
+// The location must be one of locs, so a location deleted while the dialog was open is a problem of the input and not
+// a refused (and audited) write per device.
+func (in bulkEditInput) parse(locs []model.Location) (bulkEdit, *bulkEditProblem) {
+	e := bulkEdit{Add: tagList(in.Add), Remove: tagList(in.Remove), Env: model.Environment(in.Env), Locs: locs}
 	if _, err := inventory.NormaliseTags(e.Add); err != nil {
 		return e, &bulkEditProblem{"add_tags", tagsProblem()}
 	}
@@ -76,14 +80,24 @@ func (in bulkEditInput) parse() (bulkEdit, *bulkEditProblem) {
 			return e, &bulkEditProblem{"remove_tags", msgBulkEditTagTwice(t)}
 		}
 	}
-	if len(e.Add) == 0 && len(e.Remove) == 0 && e.Env == "" {
+	if in.Loc != "" {
+		id, ok := locID(in.Loc)
+		if !ok || locationName(locs, id) == "" {
+			return e, &bulkEditProblem{"location", msgBulkEditLocationGone}
+		}
+		e.Loc = id
+	}
+	if len(e.Add) == 0 && len(e.Remove) == 0 && e.Env == "" && e.Loc == 0 {
+		if len(locs) > 1 {
+			return e, &bulkEditProblem{"add_tags", "Add or remove a tag, or choose an environment or a location."}
+		}
 		return e, &bulkEditProblem{"add_tags", "Add or remove a tag, or choose an environment."}
 	}
 	return e, nil
 }
 
 // apply is the edit on a record: its tags without the removed ones, then the added ones (a tag it has stays once,
-// where it was), and the environment if one is set. n is how many tags that makes, for the refusal's sentence.
+// where it was), and the environment and the location if one is set. n is how many tags that makes, for the refusal's sentence.
 func (e bulkEdit) apply(d model.Device) (next model.Device, n int) {
 	var tags []string
 	for _, t := range append(slices.Clone(d.Tags), e.Add...) {
@@ -94,6 +108,9 @@ func (e bulkEdit) apply(d model.Device) (next model.Device, n int) {
 	d.Tags = tags
 	if e.Env != "" {
 		d.Environment = e.Env
+	}
+	if e.Loc != 0 {
+		d.LocationID = e.Loc
 	}
 	return d, len(tags)
 }
@@ -117,8 +134,10 @@ type bulkEditRow struct {
 	Outcome    bulkOutcome
 	Why        string
 	Tags, Env  [2]string // before, after
+	Loc        [2]string
 	TagsChange bool
 	EnvChange  bool
+	LocChange  bool
 }
 
 // group orders the result: what needs a look first (refused, changed meanwhile, deleted, failed), then no change,
@@ -141,11 +160,11 @@ func tagsText(tags []string) string {
 }
 
 // judge is the one rule of preview and save: the edit applied to a record, then the store's own check of the
-// result. It returns the device to write and the row's outcome. A device whose tags and environment come out as
-// they are is "same" and is never written.
+// result. It returns the device to write and the row's outcome. A device whose tags, environment and location come
+// out as they are is "same" and is never written.
 func (h *handler) judge(st bulkEditStore, e bulkEdit, read model.Device) (model.Device, bulkEditRow) {
 	row := bulkEditRow{Dev: read, State: h.d.Health.Get(read.ID).State}
-	row.Tags[0], row.Env[0] = tagsText(read.Tags), environmentLabel(read.Environment)
+	row.Tags[0], row.Env[0], row.Loc[0] = tagsText(read.Tags), environmentLabel(read.Environment), locationName(e.Locs, read.LocationID)
 	next, n := e.apply(read)
 	checked, err := st.Check(next)
 	if err != nil {
@@ -157,10 +176,11 @@ func (h *handler) judge(st bulkEditStore, e bulkEdit, read model.Device) (model.
 		}
 		return read, row
 	}
-	row.Tags[1], row.Env[1] = tagsText(checked.Tags), environmentLabel(checked.Environment)
+	row.Tags[1], row.Env[1], row.Loc[1] = tagsText(checked.Tags), environmentLabel(checked.Environment), locationName(e.Locs, checked.LocationID)
 	row.TagsChange = !slices.Equal(read.Tags, checked.Tags)
 	row.EnvChange = read.Environment != checked.Environment
-	if !row.TagsChange && !row.EnvChange {
+	row.LocChange = read.LocationID != checked.LocationID
+	if !row.TagsChange && !row.EnvChange && !row.LocChange {
 		row.Outcome = outcomeSame
 		return read, row
 	}
@@ -178,7 +198,11 @@ type bulkEditView struct {
 	Input        bulkEditInput
 	Problem      *bulkEditProblem
 	Rows         []bulkEditRow
+	Locs         []model.Location
 }
+
+// Moves says whether the preview has a Location column: only an edit that moves devices.
+func (v bulkEditView) Moves() bool { return v.Input.Loc != "" }
 
 const bulkEditPath = "/devices/bulk/edit"
 
@@ -271,7 +295,7 @@ func (h *handler) bulkEditPost(w http.ResponseWriter, r *http.Request) {
 	}
 	v := h.view(r, "", "devices", nil)
 	bv := bulkEditView{Base: v.Base, CSRF: v.CSRF, Dialog: r.Header.Get("HX-Request") != "", IDs: h.formIDs(r),
-		Input: bulkEditInput{Add: r.PostFormValue("add_tags"), Remove: r.PostFormValue("remove_tags"), Env: r.PostFormValue("environment")}}
+		Input: bulkEditInput{Add: r.PostFormValue("add_tags"), Remove: r.PostFormValue("remove_tags"), Env: r.PostFormValue("environment"), Loc: r.PostFormValue("location")}}
 	step := r.PostFormValue("step")
 	if dialogAsked(r) {
 		step = ""
@@ -283,7 +307,15 @@ func (h *handler) bulkEditPost(w http.ResponseWriter, r *http.Request) {
 		status = http.StatusOK
 	}
 
-	e, problem := bv.Input.parse()
+	if h.d.Locations != nil {
+		locs, err := h.d.Locations.ListLocations(r.Context())
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		bv.Locs = locs
+	}
+	e, problem := bv.Input.parse(bv.Locs)
 	if step == "save" && problem == nil && len(bv.IDs) > 0 {
 		// The save reads each device itself, so one that cannot be read is that device's "Not saved", not the batch's.
 		bv.Step, bv.Rows = "result", h.bulkEditSave(r, st, e, bv.IDs)
@@ -391,6 +423,8 @@ func (h *handler) saveOne(ctx context.Context, st bulkEditStore, who string, e b
 			row.Outcome, row.Why = outcomeChanged, "Changed by someone else while saving. Preview again to include it."
 		case errors.Is(err, store.ErrNotFound):
 			row.Outcome, row.Why = outcomeDeleted, msgBulkEditDeviceDeleted
+		case errors.Is(err, inventory.ErrUnknownLocation): // deleted between the list read for this save and the write
+			row.Outcome, row.Why = outcomeRefused, msgBulkEditLocationGone
 		case errors.Is(err, inventory.ErrInvalid):
 			row.Outcome = outcomeRefused
 			_, row.Why = formProblem(err)
@@ -431,6 +465,16 @@ func (v bulkEditView) EnvOptions() []ui.Option {
 	opts := []ui.Option{{Value: "", Label: "Leave as is", Checked: v.Input.Env == ""}}
 	for _, e := range model.Environments() {
 		opts = append(opts, ui.Option{Value: string(e), Label: environmentLabel(e), Checked: v.Input.Env == string(e)})
+	}
+	return opts
+}
+
+// LocOptions are the locations, after "Leave as is" (the empty value).
+func (v bulkEditView) LocOptions() []ui.Option {
+	opts := []ui.Option{{Value: "", Label: "Leave as is", Checked: v.Input.Loc == ""}}
+	for _, l := range v.Locs {
+		id := strconv.FormatInt(int64(l.ID), 10)
+		opts = append(opts, ui.Option{Value: id, Label: l.Name, Checked: v.Input.Loc == id})
 	}
 	return opts
 }
