@@ -49,7 +49,7 @@ runs out, add more. Facts below are taken from Wikipedia; a detail that could no
 38. **Peggys Point** (assigned to 0.58): Peggys Cove, Nova Scotia, Canada. Built in 1915; one of the most photographed lighthouses in Canada.
 39. **Lindesnes** (assigned to 0.59): Norway's southernmost mainland point. First lit in 1656; Norway's oldest lighthouse station.
 40. **Westerheversand** (assigned to 0.60): Westerhever, North Frisia, Germany. Lit in 1908; it stands in the salt marsh between its two keepers' houses.
-41. **Fanad Head**: County Donegal, Ireland. First lit in 1817, after the frigate HMS Saldanha was wrecked below the headland in 1811.
+41. **Fanad Head** (assigned to 0.61): County Donegal, Ireland. First lit in 1817, after the frigate HMS Saldanha was wrecked below the headland in 1811.
 42. **Lange Jaap**: Den Helder, Netherlands. Built in 1877; at about 63 m the tallest cast-iron lighthouse in Europe.
 43. **Neist Point**: Isle of Skye, Scotland. Lit in 1909 on the most westerly point of Skye.
 44. **Ar-Men**: off the Île de Sein, Brittany, France. Built from 1867 to 1881 on a rock barely above the sea; its keepers called it "hell of hells".

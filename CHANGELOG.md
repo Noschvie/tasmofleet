@@ -4,6 +4,19 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.61.0 "Fanad Head" (2026-12-20)
+
+### Upgrade notes
+
+- **Every device is placed in the new location Home base.** Migration 0058 adds the table `locations` with that one location and the column `location_id` to `devices`; no other data is changed (#1341, thanks @Noschvie)
+
+### Added
+
+- **Manage the places your devices are in on the new Locations page.** The new Locations page (Devices, Locations, for admins) lists every location with its device count and lets you add, rename and delete locations. The default location, Home base, can be renamed but not deleted, and a location can be deleted only while no device is in it; the page says why and links to its devices (#1341, thanks @Noschvie)
+- **See and filter devices by location.** As soon as a second location exists, the device list and Device backups have a Location filter (`?location=`), the device page names the location and links to its devices, and the Edit page has a Location field. The device list also has a Location column, off until it is chosen in Columns; it sorts by name and each entry narrows the list to that place. With one location only the Columns entry is new (#1341, thanks @Noschvie)
+- **Edit tags and environment on several devices at once.** The bulk bar of the device list has a new action, Edit…, for admins. It adds and removes tags and sets the environment on the selected devices, shows every device before and after in a preview, and saves them one by one: a device that would have more than 32 tags is refused on its own, and the result lists who was saved, unchanged, refused, changed meanwhile or deleted. It changes only what TasmoFleet stores and sends nothing to the devices, so offline devices are edited too. The bar's note now reads "2 offline: device actions skip them" (#1621, thanks @Noschvie)
+- **Move several devices to another location at once.** As soon as a second location exists, the bulk Edit dialog also has the field Move to location. The preview shows every device's location before and after, and each moved device gets one entry in the audit log with both names. Nothing is sent to the devices (#1341, thanks @Noschvie)
+
 ## 0.60.0 "Westerheversand" (2026-12-11)
 
 ### Upgrade notes
