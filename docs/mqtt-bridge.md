@@ -102,7 +102,9 @@ the `mosquitto_sub` above shows nothing either, the remote broker's log says why
   for a while (by default eleven minutes), and longer if TasmoFleet reaches it over HTTP. Commands over MQTT get no
   answer until the bridge is back.
 - **The device's settings name the other broker.** A device shows the remote broker as its MQTT host, with the
-  note "Differs from broker host". That is right: do not "correct" it. If you use the policy rule "Use one MQTT broker",
+  note "Differs from broker host". That is right: do not "correct" it. Put these devices in a location of their own
+  (Devices, Locations) and enter the remote broker as its broker host: the device page then checks them against that
+  broker on its Location card instead of showing the note. If you use the policy rule "Use one MQTT broker",
   leave these devices out under its Applies to: Make compliant would point them at the main broker, and a device that cannot reach
   that one is gone from MQTT.
 - **TasmoFleet reads over MQTT as soon as it has heard the device on the main broker.** For changes, backups and restores
