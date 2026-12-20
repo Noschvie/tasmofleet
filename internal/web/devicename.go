@@ -149,7 +149,7 @@ func (h *handler) nameAnswer(w http.ResponseWriter, r *http.Request, answer func
 	v := h.view(r, "", "", nil)
 	hl, running := h.deviceState(r, d)
 	pf := h.pageFactsOf(r.Context(), d)
-	tabs := h.headWith(v, d, hl, running, "overview", pf.Facts, pf.Paths, pf.PathsOK)
+	tabs := h.headWith(r.Context(), v, d, hl, running, "overview", pf.Facts, pf.Paths, pf.PathsOK)
 	c := h.identityOf(r.Context(), v, d, running != nil, tabs.offline(), h.factsOf(r.Context(), d), pf.Conflicts)
 	c.Why = tabs.readsAPIOff()
 	c.Error = failure

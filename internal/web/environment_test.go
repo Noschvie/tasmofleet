@@ -169,9 +169,9 @@ func TestSortDevicesByEnvironment(t *testing.T) {
 }
 
 // Why (#1335, maintainer's decision): the environment is shown by default, right after Status, so it reads together
-// with the state it explains, and a click on its header sorts. The admin's table (selection box, 15 columns) has 16
-// cells and the spare cell of a pixel table makes 17: the hide and pin classes must reach that far, or the spare is
-// dropped and the pinned Actions column has no rule (#828). Without the box it is 16 cells with the spare.
+// with the state it explains, and a click on its header sorts. The admin's table (selection box, 16 columns with Location, #1341) has 17
+// cells and the spare cell of a pixel table makes 18: the hide and pin classes must reach that far, or the spare is
+// dropped and the pinned Actions column has no rule (#828). Without the box it is 17 cells with the spare.
 func TestEnvColumnDefaultAfterStatus(t *testing.T) {
 	cols := tableDefs["devices"].Cols
 	pos := map[string]int{}
@@ -192,8 +192,8 @@ func TestEnvColumnDefaultAfterStatus(t *testing.T) {
 		mutate func(*Deps)
 		pr     string // the Actions column's pin class
 	}{
-		{"admin with selection", func(d *Deps) { d.DeviceCmd = &fakeCmd{} }, "pr17"},
-		{"no selection", nil, "pr16"},
+		{"admin with selection", func(d *Deps) { d.DeviceCmd = &fakeCmd{} }, "pr18"},
+		{"no selection", nil, "pr17"},
 	} {
 		e := envListEnv(t, c.mutate)
 		_, body := e.do(t, "GET", "/devices", "admin", nil)
@@ -222,7 +222,7 @@ func TestEnvColumnDefaultAfterStatus(t *testing.T) {
 func TestSavedOrderGetsEnvAtTheEnd(t *testing.T) {
 	saved := `{"o":["status","reach","firmware","family","address","uptime","wifi","restart","otaurl","grouptopic","tags","power"]}`
 	out := string(applyTablePrefs([]byte(sampleTable), map[string]string{"table.devices": saved}))
-	if !strings.Contains(out, `data-order="status,reach,firmware,family,address,uptime,wifi,restart,otaurl,grouptopic,tags,power,env"`) {
+	if !strings.Contains(out, `data-order="status,reach,firmware,family,address,uptime,wifi,restart,otaurl,grouptopic,tags,power,env,location"`) {
 		t.Errorf("want env appended to the saved order: %s", out)
 	}
 	hd := regexp.MustCompile(`<th[^>]*>(?:<[^>]*>)*([A-Za-z ·-]+)`).FindAllStringSubmatch(out, -1)
@@ -230,7 +230,7 @@ func TestSavedOrderGetsEnvAtTheEnd(t *testing.T) {
 	for _, m := range hd {
 		heads = append(heads, m[1])
 	}
-	if got := strings.Join(heads, "|"); !strings.Contains(got, "Tags|Environment|Power") {
+	if got := strings.Join(heads, "|"); !strings.Contains(got, "Tags|Environment|Location|Power") {
 		t.Errorf("want Environment between the last unpinned column and Power, headers %s", got)
 	}
 }
@@ -262,6 +262,9 @@ func TestTableClassesHaveCSSUpToMax(t *testing.T) {
 	}
 	if !regexp.MustCompile(`table\.devtable col\.c-env \{\s*width:`).MatchString(css) {
 		t.Error("app.css has no width for the Environment column (col.c-env)")
+	}
+	if !regexp.MustCompile(`table\.devtable col\.c-loc \{\s*width:`).MatchString(css) {
+		t.Error("app.css has no width for the Location column (col.c-loc)")
 	}
 }
 

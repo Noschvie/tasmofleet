@@ -396,6 +396,28 @@ templ editPage(f deviceForm, base, csrf string) {
 				<span class="ufield-help">Marks what the device is for. It shows as a tag in the list and on the device page; nothing else changes.</span>
 			}
 		</label>
+		if len(f.Locs) > 1 {
+			<label class="ufield">
+				<span class="ufield-label">Location</span>
+				<select
+					name="location"
+					if f.ErrField == "location" {
+						aria-invalid="true"
+						aria-describedby="err-location"
+						autofocus
+					}
+				>
+					for _, l := range f.Locs {
+						<option value={ locIDText(l.ID) } selected?={ f.Device.LocationID == l.ID }>{ l.Name }</option>
+					}
+				</select>
+				if f.ErrField == "location" {
+					<span class="ufield-err" id="err-location">{ f.Error }</span>
+				} else {
+					<span class="ufield-help">Where the device is. Only TasmoFleet's record changes; nothing is sent to the device.</span>
+				}
+			</label>
+		}
 		<div class="ufield-wide devform-checks">
 			if f.HasPassword {
 				<label class="ucheck">

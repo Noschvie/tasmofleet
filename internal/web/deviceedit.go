@@ -30,6 +30,7 @@ type deviceForm struct {
 	// the one the form showed: the tick was for another refusal than the one now on the page (#1405).
 	RetryMQTT bool
 	TagsText  string
+	Locs      []model.Location // the Location select (#1341), drawn while there is more than one
 	Error     string
 	ErrField  string // input the Error belongs to; empty: a page-level error
 	// Unverified is set when the new address could not prove the device's MAC
@@ -72,6 +73,15 @@ func (h *handler) renderForm(w http.ResponseWriter, r *http.Request, status int,
 	f.ACL = h.brokerACLOpen()
 	f.Device.HTTPPassword, f.Device.MQTTPassword = "", "" // never rendered
 	f.TagsText = strings.Join(f.Device.Tags, ", ")
+	locs, err := h.locations(r.Context())
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	f.Locs = locs
+	if f.ErrField == "location" && len(locs) < 2 {
+		f.ErrField = "" // no select to stand at: the page's banner says it
+	}
 	v := h.view(r, "Edit "+f.Stored, "device", nil)
 	v.Crumbs = []ui.Crumb{{Label: f.Stored, Path: devPath(f.Device.ID, "")}, {Label: "Edit"}}
 	h.show(w, r, status, "device_form", v, editPage(f, v.Base, v.CSRF))
@@ -95,6 +105,8 @@ func formProblem(err error) (field, msg string) {
 		return "address", "That address is outside the configured device networks."
 	case errors.Is(err, inventory.ErrConflict):
 		return "", "The device changed while you were saving. Nothing was saved; check the values and save again."
+	case errors.Is(err, inventory.ErrUnknownLocation): // before ErrInvalid, which it wraps
+		return "location", msgBulkEditLocationGone
 	case errors.Is(err, inventory.ErrInvalid):
 		detail := strings.TrimPrefix(err.Error(), inventory.ErrInvalid.Error()+": ")
 		switch {
@@ -176,6 +188,14 @@ func applyForm(r *http.Request, d model.Device) (model.Device, error) {
 			return d, errBadPort
 		}
 		d.Port = n
+	}
+	// A post without the field keeps the location: the select is drawn only while there is more than one (#1341).
+	if v, ok := r.PostForm["location"]; ok && len(v) > 0 {
+		id, ok := locID(v[0])
+		if !ok {
+			return d, inventory.ErrUnknownLocation
+		}
+		d.LocationID = id
 	}
 	return d, nil
 }
@@ -275,6 +295,9 @@ func (h *handler) deviceUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		form.ErrField, form.Error = formProblem(err)
+		if form.ErrField == "location" {
+			form.Device.LocationID = old.LocationID // no option is the refused one, and a browser would choose the first
+		}
 		if errors.Is(err, store.ErrNotFound) {
 			h.notFoundDevice(w, r)
 			return

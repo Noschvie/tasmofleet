@@ -1926,6 +1926,9 @@ td.wrap {
 .devtable col.c-env {
   width: 7rem;
 }
+.devtable col.c-loc {
+  width: 9rem;
+}
 .devtable col.c-fw {
   width: 9rem;
 }
@@ -2293,7 +2296,8 @@ button.chip-x {
   table.tfix .c-restart,
   table.tfix .c-ota,
   table.tfix .c-gt,
-  table.tfix .c-tags {
+  table.tfix .c-tags,
+  table.tfix .c-loc {
     display: table-cell;
   }
   table.hc1 > :is(thead, tbody) > tr > :is(th, td):nth-child(1):not([colspan]) {
@@ -2369,6 +2373,12 @@ button.chip-x {
     > :is(thead, tbody)
     > tr
     > :is(th, td):nth-child(17):not([colspan]) {
+    display: none !important;
+  }
+  table.hc18
+    > :is(thead, tbody)
+    > tr
+    > :is(th, td):nth-child(18):not([colspan]) {
     display: none !important;
   }
   .colhandle {
@@ -6497,6 +6507,7 @@ nav.crumbs a {
   table.pl15 > :is(thead, tbody) > tr > :nth-child(15),
   table.pl16 > :is(thead, tbody) > tr > :nth-child(16),
   table.pl17 > :is(thead, tbody) > tr > :nth-child(17),
+  table.pl18 > :is(thead, tbody) > tr > :nth-child(18),
   table.pr1 > :is(thead, tbody) > tr > :nth-child(1),
   table.pr2 > :is(thead, tbody) > tr > :nth-child(2),
   table.pr3 > :is(thead, tbody) > tr > :nth-child(3),
@@ -6513,7 +6524,8 @@ nav.crumbs a {
   table.pr14 > :is(thead, tbody) > tr > :nth-child(14),
   table.pr15 > :is(thead, tbody) > tr > :nth-child(15),
   table.pr16 > :is(thead, tbody) > tr > :nth-child(16),
-  table.pr17 > :is(thead, tbody) > tr > :nth-child(17) {
+  table.pr17 > :is(thead, tbody) > tr > :nth-child(17),
+  table.pr18 > :is(thead, tbody) > tr > :nth-child(18) {
     position: sticky;
     z-index: 1;
   }
@@ -6535,6 +6547,7 @@ nav.crumbs a {
     table.pl15 > :is(thead, tbody) > tr > :nth-child(15),
     table.pl16 > :is(thead, tbody) > tr > :nth-child(16),
     table.pl17 > :is(thead, tbody) > tr > :nth-child(17),
+    table.pl18 > :is(thead, tbody) > tr > :nth-child(18),
     table.pr1 > :is(thead, tbody) > tr > :nth-child(1),
     table.pr2 > :is(thead, tbody) > tr > :nth-child(2),
     table.pr3 > :is(thead, tbody) > tr > :nth-child(3),
@@ -6551,7 +6564,8 @@ nav.crumbs a {
     table.pr14 > :is(thead, tbody) > tr > :nth-child(14),
     table.pr15 > :is(thead, tbody) > tr > :nth-child(15),
     table.pr16 > :is(thead, tbody) > tr > :nth-child(16),
-    table.pr17 > :is(thead, tbody) > tr > :nth-child(17)
+    table.pr17 > :is(thead, tbody) > tr > :nth-child(17),
+    table.pr18 > :is(thead, tbody) > tr > :nth-child(18)
   ) {
     background-color: var(--color-surface);
   }
@@ -6573,6 +6587,7 @@ nav.crumbs a {
     table.pl15 > thead > tr > :nth-child(15),
     table.pl16 > thead > tr > :nth-child(16),
     table.pl17 > thead > tr > :nth-child(17),
+    table.pl18 > thead > tr > :nth-child(18),
     table.pr1 > thead > tr > :nth-child(1),
     table.pr2 > thead > tr > :nth-child(2),
     table.pr3 > thead > tr > :nth-child(3),
@@ -6589,7 +6604,8 @@ nav.crumbs a {
     table.pr14 > thead > tr > :nth-child(14),
     table.pr15 > thead > tr > :nth-child(15),
     table.pr16 > thead > tr > :nth-child(16),
-    table.pr17 > thead > tr > :nth-child(17)
+    table.pr17 > thead > tr > :nth-child(17),
+    table.pr18 > thead > tr > :nth-child(18)
   ) {
     z-index: 3;
     background-color: var(--color-surface-2);
@@ -6645,6 +6661,9 @@ nav.crumbs a {
   table.pl17 > :is(thead, tbody) > tr > :nth-child(17) {
     left: var(--pl17, 0px);
   }
+  table.pl18 > :is(thead, tbody) > tr > :nth-child(18) {
+    left: var(--pl18, 0px);
+  }
   table.pr1 > :is(thead, tbody) > tr > :nth-child(1) {
     right: var(--pr1, 0px);
   }
@@ -6696,6 +6715,9 @@ nav.crumbs a {
   table.pr17 > :is(thead, tbody) > tr > :nth-child(17) {
     right: var(--pr17, 0px);
   }
+  table.pr18 > :is(thead, tbody) > tr > :nth-child(18) {
+    right: var(--pr18, 0px);
+  }
   :where(
     table.pl2 > :is(thead, tbody) > tr > :nth-child(2),
     table.pl3 > :is(thead, tbody) > tr > :nth-child(3),
@@ -6712,7 +6734,8 @@ nav.crumbs a {
     table.pl14 > :is(thead, tbody) > tr > :nth-child(14),
     table.pl15 > :is(thead, tbody) > tr > :nth-child(15),
     table.pl16 > :is(thead, tbody) > tr > :nth-child(16),
-    table.pl17 > :is(thead, tbody) > tr > :nth-child(17)
+    table.pl17 > :is(thead, tbody) > tr > :nth-child(17),
+    table.pl18 > :is(thead, tbody) > tr > :nth-child(18)
   ) {
     box-shadow: inset -1px 0 0 var(--color-border);
   }
@@ -6733,7 +6756,8 @@ nav.crumbs a {
     table.pr14 > :is(thead, tbody) > tr > :nth-child(14),
     table.pr15 > :is(thead, tbody) > tr > :nth-child(15),
     table.pr16 > :is(thead, tbody) > tr > :nth-child(16),
-    table.pr17 > :is(thead, tbody) > tr > :nth-child(17)
+    table.pr17 > :is(thead, tbody) > tr > :nth-child(17),
+    table.pr18 > :is(thead, tbody) > tr > :nth-child(18)
   ) {
     box-shadow: inset 1px 0 0 var(--color-border);
   }
@@ -6761,6 +6785,7 @@ nav.crumbs a {
     .tablescroll.more-l > table.pel15 > :is(thead, tbody) > tr > :nth-child(15),
     .tablescroll.more-l > table.pel16 > :is(thead, tbody) > tr > :nth-child(16),
     .tablescroll.more-l > table.pel17 > :is(thead, tbody) > tr > :nth-child(17),
+    .tablescroll.more-l > table.pel18 > :is(thead, tbody) > tr > :nth-child(18),
     .tablescroll.more-r > table.per1 > :is(thead, tbody) > tr > :nth-child(1),
     .tablescroll.more-r > table.per2 > :is(thead, tbody) > tr > :nth-child(2),
     .tablescroll.more-r > table.per3 > :is(thead, tbody) > tr > :nth-child(3),
@@ -6777,7 +6802,8 @@ nav.crumbs a {
     .tablescroll.more-r > table.per14 > :is(thead, tbody) > tr > :nth-child(14),
     .tablescroll.more-r > table.per15 > :is(thead, tbody) > tr > :nth-child(15),
     .tablescroll.more-r > table.per16 > :is(thead, tbody) > tr > :nth-child(16),
-    .tablescroll.more-r > table.per17 > :is(thead, tbody) > tr > :nth-child(17)
+    .tablescroll.more-r > table.per17 > :is(thead, tbody) > tr > :nth-child(17),
+    .tablescroll.more-r > table.per18 > :is(thead, tbody) > tr > :nth-child(18)
   ) {
     overflow: visible;
   }
@@ -6798,7 +6824,8 @@ nav.crumbs a {
     .tablescroll.more-l > table.pel14 > :is(thead, tbody) > tr > :nth-child(14),
     .tablescroll.more-l > table.pel15 > :is(thead, tbody) > tr > :nth-child(15),
     .tablescroll.more-l > table.pel16 > :is(thead, tbody) > tr > :nth-child(16),
-    .tablescroll.more-l > table.pel17 > :is(thead, tbody) > tr > :nth-child(17)
+    .tablescroll.more-l > table.pel17 > :is(thead, tbody) > tr > :nth-child(17),
+    .tablescroll.more-l > table.pel18 > :is(thead, tbody) > tr > :nth-child(18)
   )::before {
     content: "";
     position: absolute;
@@ -6830,7 +6857,8 @@ nav.crumbs a {
     .tablescroll.more-r > table.per14 > :is(thead, tbody) > tr > :nth-child(14),
     .tablescroll.more-r > table.per15 > :is(thead, tbody) > tr > :nth-child(15),
     .tablescroll.more-r > table.per16 > :is(thead, tbody) > tr > :nth-child(16),
-    .tablescroll.more-r > table.per17 > :is(thead, tbody) > tr > :nth-child(17)
+    .tablescroll.more-r > table.per17 > :is(thead, tbody) > tr > :nth-child(17),
+    .tablescroll.more-r > table.per18 > :is(thead, tbody) > tr > :nth-child(18)
   )::before {
     content: "";
     position: absolute;
@@ -7240,6 +7268,8 @@ body:has(.bulkbar:not([hidden]) > .bulk-acts) {
   }
 }
 .dv-pick {
+  /* a select is as wide as its longest option: a location of 64 or a tag of 50 characters would leave the phone (#1341) */
+  max-width: min(100%, 20rem);
   display: inline-flex;
   flex: none;
   align-items: center;
@@ -7322,6 +7352,7 @@ body:has(.bulkbar:not([hidden]) > .bulk-acts) {
 @supports selector(::details-content) {
   .dv-filters::details-content {
     flex: 0 0 100%;
+    min-width: 0; /* as a flex item it would be as wide as its widest picker */
   }
   .dv-filters:not([open])::details-content {
     display: none;
@@ -7480,6 +7511,9 @@ body:has(.bulkbar:not([hidden]) > .bulk-acts) {
   }
   table.devtable col.c-env {
     width: 110px; /* the sorted header "Environment" and the tag PROD; tableprefs.go: 11 */
+  }
+  table.devtable col.c-loc {
+    width: 140px;
   }
   table.devtable col.c-pow {
     width: 72px;
@@ -7800,6 +7834,11 @@ body:has(.dv-list .bulkbar:not([hidden])) {
   margin-top: var(--sp-6);
   font: 400 var(--fs-meta) var(--font-mono);
   color: var(--color-text-2);
+}
+/* the location (#1341) is a name, not a technical value: set like one */
+.devhd-meta > .devhd-loc {
+  font-family: var(--font-sans);
+  font-weight: 500;
 }
 /* a long hostname has no break opportunity: it breaks anywhere instead of running past the edge (#1079) */
 .devhd-meta > span {

@@ -548,6 +548,14 @@ means nothing stops you: you have to know it. The full working rules are in
 
 ## Releases
 
+### A rebuild of `devices` drops its location triggers (#1341)
+
+- **Happened:** not yet. SQLite drops a table's triggers with the table, and
+  `devices` carries triggers `trg_*` (migration 0058) that refuse an unknown location.
+- **Rule:** devices carries triggers trg_* (0058): a rebuild of devices must create
+  them again, in the same migration.
+- **Enforced:** not enforced for a future migration, convention.
+
 ### The migration guard covered two files (#595)
 
 - **Happened:** "migrations are append-only" was only pinned for `0001` and `0002`

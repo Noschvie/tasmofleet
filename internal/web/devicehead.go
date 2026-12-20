@@ -46,11 +46,11 @@ func (h *handler) deviceMessageView(r *http.Request, d model.Device, title strin
 // handler (the cached release feed for "Update to", the drift and replace capabilities).
 func (h *handler) headOf(ctx context.Context, v view, d model.Device, hl model.Health, running *model.Job, active string) deviceTabs {
 	f, p, ok := h.transportOf(ctx, d.ID)
-	return h.headWith(v, d, hl, running, active, f, p, ok)
+	return h.headWith(ctx, v, d, hl, running, active, f, p, ok)
 }
 
 // headWith is headOf for a caller that has the facts and paths already (f is what p was decided from).
-func (h *handler) headWith(v view, d model.Device, hl model.Health, running *model.Job, active string, f transport.Facts, p transport.Paths, pathsOK bool) deviceTabs {
+func (h *handler) headWith(ctx context.Context, v view, d model.Device, hl model.Health, running *model.Job, active string, f transport.Facts, p transport.Paths, pathsOK bool) deviceTabs {
 	t := tabsFor(v, d, hl, running, active)
 	t.APIOff = hl.APIOff()
 	if pathsOK && !t.APIOff {
@@ -67,6 +67,12 @@ func (h *handler) headWith(v view, d model.Device, hl model.Health, running *mod
 		t.ACL = true
 	}
 	t.Moved = h.movedOf(d)
+	// The location is named only where there is a second one to tell it from (#1341). A read that fails costs the name.
+	if locs, err := h.locations(ctx); err != nil {
+		h.log.WarnContext(ctx, "locations not read for the device header", "err", err)
+	} else if len(locs) > 1 {
+		t.Location, t.LocHref = locationName(locs, d.LocationID), locDevicesHref(v.Base, d.LocationID)
+	}
 	t.CanReplace = h.canReplace(v)
 	_, t.Drift = h.d.Backups.(LiveSnapshotter)
 	if cl, ok := h.d.Firmware.(firmware.CachedLister); ok && v.Features.Updates {

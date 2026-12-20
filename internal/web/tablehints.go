@@ -8,6 +8,7 @@ var colTips = map[string]string{ //nolint:gosec // G101: header texts, no creden
 	"devices.name":       "The device name.",
 	"devices.status":     "Health of the device and its policy deviations.",
 	"devices.env":        "What the device is for: production, development or lab.",
+	"devices.location":   "Where the device is; select a location to show only its devices.",
 	"devices.reach":      "How TasmoFleet reaches the device now: over MQTT, over its web page, or both.",
 	"devices.firmware":   "Installed Tasmota version and build.",
 	"devices.family":     "Chip of the device.",

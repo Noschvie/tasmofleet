@@ -603,7 +603,7 @@ func (h *handler) overviewOf(r *http.Request, v view, d model.Device, just *rela
 	pf := h.pageFactsOf(ctx, d)
 	tf, tp, tpOK := pf.Facts, pf.Paths, pf.PathsOK
 	shown := shownHTTP(tf.HTTP, hl)
-	p.Tabs = h.headWith(v, d, hl, running, "overview", tf, tp, tpOK)
+	p.Tabs = h.headWith(r.Context(), v, d, hl, running, "overview", tf, tp, tpOK)
 	facts := h.factsOf(ctx, d)
 	tele := h.telemetryOf(d.ID)
 	in := overviewIn{Dev: d, Health: hl, Tele: tele, Facts: facts, HTTP: shown, Now: h.d.Clock.Now()}

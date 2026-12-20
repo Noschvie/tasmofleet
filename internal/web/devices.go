@@ -66,6 +66,8 @@ type deviceRow struct {
 	NoBackup   bool   // no backup run (set by annotateBackups on the device list only)
 	// Stab is the stability verdict of an online device (annotateStability); nil = not judged.
 	Stab *stability.Result
+	// Location is the name of the device's location (#1341), set on the device list only (devicesPageData).
+	Location string
 }
 
 type rowsData struct {
@@ -77,7 +79,7 @@ type rowsData struct {
 	None    bool         // the inventory is empty (not just filtered to nothing)
 	AddHref string       // where Add devices leads for an admin, empty for everyone else
 	Simple  bool         // Simple mode (#1051): no policy badge; the one rule is devs
-	Filter  deviceFilter // the page's filter and sort, for the links of the Tags column
+	Filter  deviceFilter // the page's filter and sort, for the links of the Tags and Location columns
 	Sort    tableSort
 }
 
@@ -87,6 +89,13 @@ type rowsData struct {
 func (d rowsData) tagHref(tag string) string {
 	f := d.Filter
 	f.Tag = tag
+	return d.Base + "/devices?" + d.Sort.values(f.values()).Encode()
+}
+
+// locationHref is the list narrowed to one location, from the Location column: like tagHref it keeps everything else.
+func (d rowsData) locationHref(id model.LocationID) string {
+	f := d.Filter
+	f.Loc = id
 	return d.Base + "/devices?" + d.Sort.values(f.values()).Encode()
 }
 
@@ -102,6 +111,7 @@ func (d rowsData) devs(r deviceRow) int {
 type deviceFilter struct {
 	Q, Health, Family, Tag, Chip string
 	Env                          model.Environment // #1335: one of model.Environments or "" (envOf)
+	Loc                          model.LocationID  // #1341: 0 for All
 }
 
 type devicesPage struct {
@@ -111,6 +121,7 @@ type devicesPage struct {
 	Families []facet // the Chip select: every chip family in the fleet with its device count
 	Tags     []facet
 	Envs     []facet // the Environment select, in display order (#1335)
+	Locs     []facet // the Location select; none draws none (locationFacets, #1341)
 	Rows     []deviceRow
 	RowsData rowsData
 	Summary  fleetSummary // N7: Summary.Chips are the filter chips with their counts
@@ -185,15 +196,17 @@ func vitalsOf(h model.Health) vitals {
 }
 
 // barFilter is the part of a device list's filter that the shared filter bar (listfilter.templ) holds: the search,
-// the Chip, the Environment (#1335) and the Tag. It matches a stored device, so the device list and Device backups narrow
+// the Chip, the Environment (#1335), the Location (#1341) and the Tag. It matches a stored device, so the device list and Device backups narrow
 // by one rule.
 type barFilter struct {
 	Q, Family, Tag string
 	Env            model.Environment // one of model.Environments or "" (envOf)
+	Loc            model.LocationID  // 0 for All
 }
 
 func barFilterOf(q url.Values) barFilter {
-	return barFilter{Q: strings.TrimSpace(q.Get("q")), Family: q.Get("family"), Tag: q.Get("tag"), Env: envOf(q.Get("environment"))}
+	loc, _ := locID(q.Get("location")) // no id reads as All; an id no location has: knownLocation
+	return barFilter{Q: strings.TrimSpace(q.Get("q")), Family: q.Get("family"), Tag: q.Get("tag"), Env: envOf(q.Get("environment")), Loc: loc}
 }
 
 // On says whether the bar narrows anything.
@@ -214,13 +227,16 @@ func (b barFilter) match(d model.Device) bool {
 	if b.Env != "" && d.Environment != b.Env {
 		return false
 	}
+	if b.Loc != 0 && d.LocationID != b.Loc {
+		return false
+	}
 	return b.Tag == "" || slices.Contains(d.Tags, b.Tag)
 }
 
 // values are the bar's parameters as they stand in an address.
 func (b barFilter) values() url.Values {
 	v := url.Values{}
-	for k, s := range map[string]string{"q": b.Q, "family": b.Family, "tag": b.Tag, "environment": string(b.Env)} {
+	for k, s := range map[string]string{"q": b.Q, "family": b.Family, "tag": b.Tag, "environment": string(b.Env), "location": locParam(b.Loc)} {
 		if s != "" {
 			v.Set(k, s)
 		}
@@ -228,15 +244,16 @@ func (b barFilter) values() url.Values {
 	return v
 }
 
-// facetCount tallies the options of the bar's Chip, Environment and Tag selects, one device at a time: the device list and
+// facetCount tallies the options of the bar's Chip, Environment, Location and Tag selects, one device at a time: the device list and
 // Device backups count the same way, over the same stored devices.
 type facetCount struct {
 	fams, tags map[string]int
 	envs       map[model.Environment]int
+	locs       map[model.LocationID]int
 }
 
 func newFacetCount() *facetCount {
-	return &facetCount{fams: map[string]int{}, tags: map[string]int{}, envs: map[model.Environment]int{}}
+	return &facetCount{fams: map[string]int{}, tags: map[string]int{}, envs: map[model.Environment]int{}, locs: map[model.LocationID]int{}}
 }
 
 func (c *facetCount) add(d model.Device) {
@@ -249,6 +266,7 @@ func (c *facetCount) add(d model.Device) {
 	if d.Environment.Valid() {
 		c.envs[d.Environment]++
 	}
+	c.locs[d.LocationID]++
 }
 
 // options are the selects' options. Chip and Tag are sorted by value; the environments keep their display order
@@ -262,6 +280,20 @@ func (c *facetCount) options() (fams, tags, envs []facet) {
 	return facets(c.fams, func(v string) string { return chipLabel(model.ChipFamily(v)) }), facets(c.tags, func(v string) string { return v }), envs
 }
 
+// locations is the options of the Location select (#1341): every location, also an empty one, in the order of the
+// Locations page with its device count. None, and with it no select, while the home base is the only one and no location
+// is asked for: a fleet in one place sees the bar it always had.
+func (c *facetCount) locations(locs []model.Location, chosen model.LocationID) []facet {
+	if len(locs) < 2 && chosen == 0 {
+		return nil
+	}
+	out := make([]facet, 0, len(locs))
+	for _, l := range locs {
+		out = append(out, facet{Value: locIDText(l.ID), Label: l.Name, N: c.locs[l.ID]})
+	}
+	return out
+}
+
 func filterOf(q url.Values) deviceFilter {
 	chip := q.Get("chip")
 	// a chip that does not exist (an old ?chip=down link) reads as All, so All is marked and the stale key does not
@@ -270,11 +302,11 @@ func filterOf(q url.Values) deviceFilter {
 		chip = ""
 	}
 	b := barFilterOf(q)
-	return deviceFilter{Q: b.Q, Health: q.Get("health"), Family: b.Family, Tag: b.Tag, Env: b.Env, Chip: chip}
+	return deviceFilter{Q: b.Q, Health: q.Get("health"), Family: b.Family, Tag: b.Tag, Env: b.Env, Loc: b.Loc, Chip: chip}
 }
 
 func (f deviceFilter) match(r deviceRow) bool {
-	if !(barFilter{Q: f.Q, Family: f.Family, Tag: f.Tag, Env: f.Env}).match(r.Device) {
+	if !(barFilter{Q: f.Q, Family: f.Family, Tag: f.Tag, Env: f.Env, Loc: f.Loc}).match(r.Device) {
 		return false
 	}
 	if f.Health != "" && string(r.Health.State) != f.Health {
@@ -285,7 +317,7 @@ func (f deviceFilter) match(r deviceRow) bool {
 
 func (f deviceFilter) values() url.Values {
 	v := url.Values{}
-	for k, s := range map[string]string{"q": f.Q, "health": f.Health, "family": f.Family, "tag": f.Tag, "environment": string(f.Env), "chip": f.Chip} {
+	for k, s := range map[string]string{"q": f.Q, "health": f.Health, "family": f.Family, "tag": f.Tag, "environment": string(f.Env), "location": locParam(f.Loc), "chip": f.Chip} {
 		if s != "" {
 			v.Set(k, s)
 		}
@@ -299,7 +331,12 @@ func (h *handler) devicesPageData(r *http.Request, v view) (devicesPage, error) 
 	if err != nil {
 		return devicesPage{}, err
 	}
+	locs, err := h.locations(r.Context())
+	if err != nil {
+		return devicesPage{}, err
+	}
 	f := filterOf(r.URL.Query())
+	f.Loc = knownLocation(locs, f.Loc)
 	facts := h.fleetFacts(r.Context(), actor(r))
 	facts.annotate(rows)
 	h.annotateStability(r.Context(), rows)
@@ -310,6 +347,7 @@ func (h *handler) devicesPageData(r *http.Request, v view) (devicesPage, error) 
 	var shown []deviceRow
 	for _, row := range rows {
 		count.add(row.Device)
+		row.Location = locationName(locs, row.Device.LocationID)
 		if f.match(row) {
 			shown = append(shown, row)
 		}
@@ -338,6 +376,7 @@ func (h *handler) devicesPageData(r *http.Request, v view) (devicesPage, error) 
 	}
 	p.States = append(p.States, healthStates...)
 	p.Families, p.Tags, p.Envs = count.options()
+	p.Locs = count.locations(locs, f.Loc)
 	if err := h.deviceList(r.Context(), &p); err != nil {
 		return devicesPage{}, err
 	}
@@ -452,6 +491,8 @@ type deviceTabs struct {
 	Name       string
 	Health     model.HealthState
 	Env        model.Environment // the tag after the state (#1335), from the stored record
+	Location   string            // the device's location in the meta line (#1341); "" while there is only one
+	LocHref    string            // the device list narrowed to it
 	Updating   bool              // an operation holds the device: it is expected to be silent
 	CanReplace bool              // the Replace device tab
 	Drift      bool              // the Drift tab (live snapshots can be read)

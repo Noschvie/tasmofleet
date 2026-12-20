@@ -205,6 +205,8 @@ func sortDevices(rows []deviceRow, s tableSort) {
 			x, y := envRank(a.Device.Environment), envRank(b.Device.Environment)
 			return cmp.Compare(x, y), x >= 0, y >= 0
 		}
+	case "location":
+		key = byStr(func(r deviceRow) string { return r.Location }, lower)
 	case "firmware":
 		key = byStr(func(r deviceRow) string { return r.Device.Identity.Version }, firmware.CompareVersions)
 	case "family":

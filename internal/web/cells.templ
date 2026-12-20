@@ -192,6 +192,13 @@ templ (h *handler) deviceRows(d rowsData) {
 			<td data-label="Environment" class="nowrap c-env m-hide">
 				@envTag(row.Device.Environment)
 			</td>
+			<td data-label="Location" class="nowrap c-loc m-hide" title={ tip(row.Location) }>
+				if row.Location != "" {
+					<a href={ templ.SafeURL(d.locationHref(row.Device.LocationID)) }>{ row.Location }</a>
+				} else {
+					<span class="muted">-</span>
+				}
+			</td>
 			<td data-label="Reachable via" class="nowrap s m-hide" sse-swap={ "reach-" + devID(row.Device.ID) }>
 				@h.reachCell(row.Health)
 			</td>

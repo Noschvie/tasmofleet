@@ -1,8 +1,10 @@
 package web
 
 import (
+	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"strconv"
 
 	"github.com/hellwand/tasmofleet/internal/inventory"
@@ -251,4 +253,29 @@ func locRenameError(lv locationsView, l model.Location) string {
 		return lv.RenErr
 	}
 	return ""
+}
+
+// locParam is a location as a filter parameter, "" for All.
+func locParam(id model.LocationID) string {
+	if id == 0 {
+		return ""
+	}
+	return locIDText(id)
+}
+
+// knownLocation is id when locs has it, else 0: an id no location has (an old link, a deleted location) reads as All
+// instead of hiding the whole fleet, and is not carried into the page's links, as a stale ?environment= is.
+func knownLocation(locs []model.Location, id model.LocationID) model.LocationID {
+	if slices.ContainsFunc(locs, func(l model.Location) bool { return l.ID == id }) {
+		return id
+	}
+	return 0
+}
+
+// locations is the list for a page that names locations: none without the service.
+func (h *handler) locations(ctx context.Context) ([]model.Location, error) {
+	if h.d.Locations == nil {
+		return nil, nil
+	}
+	return h.d.Locations.ListLocations(ctx)
 }

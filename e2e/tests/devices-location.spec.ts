@@ -1,0 +1,151 @@
+import { mkdirSync } from "node:fs";
+import { join } from "node:path";
+import type { Page } from "@playwright/test";
+import { test, expect } from "../support/fixtures";
+import { expectLayout, expectNoOverflow, expectTableGuards } from "../support/layout";
+import { App, Devenv, startApp, startDevenv, writeTasmoAdminDir } from "../support/stack";
+
+// Why (#1341): a second location is worth having only when the list can be narrowed to it and a device says where it is.
+// The Edit page sets it; the column, the filter, the device header and Device backups must follow. Nobody with one
+// location may see any of it. UX_SHOTS=<dir> keeps screenshots (1280 and 375, light and dark).
+const shots = process.env.UX_SHOTS;
+const adam = { "X-authentik-username": "adam", "X-authentik-groups": "adm" };
+const moved = "lamp-1m";
+const stays = "plug-4m";
+const place = "Garden shed behind the old orchard"; // longer than its column, so the cell must cut it off
+let app: App;
+let env: Devenv;
+
+test.describe.configure({ mode: "serial" });
+test.beforeAll(async () => {
+  test.setTimeout(180_000);
+  env = await startDevenv();
+  app = await startApp({
+    env: {
+      TASMOFLEET_AUTH_MODE: "header",
+      TASMOFLEET_TRUSTED_PROXIES: "127.0.0.1/32",
+      TASMOFLEET_ADMIN_GROUPS: "adm",
+      TASMOFLEET_POLL_INTERVAL: "5s",
+    },
+  });
+  app.cli(["import", "tasmoadmin", writeTasmoAdminDir(env.devices)]);
+});
+test.afterAll(async () => {
+  await app?.stop();
+  await env?.stop();
+});
+test.use({ extraHTTPHeaders: adam });
+
+const row = (page: Page, name: string) => page.locator('table[data-table="devices"] tbody tr').filter({ has: page.getByRole("link", { name, exact: true }) });
+const pick = (page: Page) => page.getByRole("combobox", { name: "Location" });
+
+async function shoot(page: Page, name: string) {
+  if (!shots) return;
+  mkdirSync(shots, { recursive: true });
+  const size = page.viewportSize()!;
+  for (const [width, height] of [
+    [1280, 900],
+    [375, 812],
+  ])
+    for (const colorScheme of ["light", "dark"] as const) {
+      await page.setViewportSize({ width, height });
+      await page.emulateMedia({ colorScheme });
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: join(shots, `${name}-${width}-${colorScheme}.png`), fullPage: true });
+    }
+  await page.setViewportSize(size);
+  await page.emulateMedia({ colorScheme: "light" });
+}
+
+test("with one location there is no filter, no header entry and no field", async ({ page }) => {
+  await page.goto(app.url + "/devices");
+  await expect(row(page, moved)).toBeVisible();
+  await expect(pick(page)).toHaveCount(0);
+  const href = (await page.getByRole("link", { name: moved, exact: true }).first().getAttribute("href"))!;
+  await page.goto(app.url + href);
+  await expect(page.locator(".devhd-loc")).toHaveCount(0);
+  await page.goto(app.url + href + "/edit");
+  await expect(page.getByRole("combobox", { name: "Environment" })).toBeVisible();
+  await expect(pick(page)).toHaveCount(0);
+});
+
+test("a device moved on the Edit page shows its location in the header, the column and the filter", async ({ page }) => {
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(app.url + "/devices/locations");
+  await page.locator(".loc-add input[name=name]").fill(place);
+  await Promise.all([page.waitForURL(/ok=location-added/), page.getByRole("button", { name: "Add location" }).click()]);
+
+  await page.goto(app.url + "/devices");
+  const href = (await page.getByRole("link", { name: moved, exact: true }).first().getAttribute("href"))!;
+  await page.goto(app.url + href + "/edit");
+  await shoot(page, "edit");
+  await pick(page).selectOption({ label: place });
+  await Promise.all([page.waitForURL((u) => !u.pathname.endsWith("/edit")), page.getByRole("button", { name: "Save changes" }).click()]);
+
+  const loc = page.locator(".devhd-loc");
+  await expect(loc).toHaveText("Location: " + place);
+  await expectNoOverflow(page, "device header with a location");
+  await shoot(page, "header");
+  await loc.getByRole("link").click();
+  await expect(page).toHaveURL(/\/devices\?location=\d+$/);
+  await expect(page.locator('table[data-table="devices"] tbody tr')).toHaveCount(1);
+  await expect(row(page, moved)).toBeVisible();
+
+  // the select narrows and clears; the empty filter keeps no parameter that narrows
+  await Promise.all([page.waitForURL((u) => !/location=\d/.test(u.search)), pick(page).selectOption("")]);
+  await expect(row(page, stays)).toBeVisible();
+
+  // the column is off until it is chosen
+  const head = page.locator('table[data-table="devices"] thead th', { hasText: "Location" });
+  await expect(head).toBeHidden();
+  await page.locator("details.colmenu > summary").first().click();
+  await page.locator("details.colmenu").first().getByRole("checkbox", { name: "Location" }).check();
+  await page.keyboard.press("Escape");
+  await expect(head).toBeVisible();
+  const cell = row(page, moved).locator('td[data-label="Location"]');
+  await expect(cell.getByRole("link")).toHaveText(place);
+  const fit = await cell.evaluate((td) => ({ cell: td.getBoundingClientRect().right, next: td.nextElementSibling!.getBoundingClientRect().left, clip: getComputedStyle(td).overflow }));
+  expect(fit.clip, "a long name is cut off by its cell").not.toBe("visible");
+  for (const width of [1280, 1024]) {
+    await page.setViewportSize({ width, height: 900 });
+    await page.reload();
+    await expect(head).toBeVisible();
+    await expectLayout(page, `devices with the Location column at ${width}`);
+    await expectTableGuards(page, `devices with the Location column at ${width}`);
+    // the last of the 18 cells is still pinned to the right edge
+    const pinned = await page.evaluate(() => {
+      const f = document.querySelector(".tablescroll")!.getBoundingClientRect();
+      const a = document.querySelector('table[data-table="devices"] tbody tr')!.lastElementChild!;
+      return { position: getComputedStyle(a).position, gap: Math.abs(f.right - a.getBoundingClientRect().right) };
+    });
+    expect(pinned.position).toBe("sticky");
+    expect(pinned.gap).toBeLessThanOrEqual(2);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.reload();
+  await shoot(page, "list");
+  await cell.getByRole("link").click();
+  await expect(page).toHaveURL(/location=\d+/);
+  await expect(page.locator('table[data-table="devices"] tbody tr')).toHaveCount(1);
+});
+
+test("on a phone the Location select is in the Filters fold, which counts it, and Device backups has it too", async ({ page }) => {
+  await page.goto(app.url + "/devices");
+  const id = await pick(page).locator("option", { hasText: place }).getAttribute("value");
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto(app.url + "/devices?location=" + id);
+  const summary = page.locator(".dv-filters > summary");
+  await expect(summary).toHaveText("Filters (1)");
+  await summary.click();
+  await expect(pick(page)).toHaveValue(id!);
+  await expectNoOverflow(page, "devices at 375 with the Location filter");
+  await shoot(page, "filters-fold");
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(app.url + "/devices/backups?filter=all&location=" + id);
+  await expect(pick(page)).toHaveValue(id!);
+  await expect(page.getByRole("link", { name: moved, exact: true }).first()).toBeVisible();
+  await expect(page.getByRole("link", { name: stays, exact: true })).toHaveCount(0);
+  await expectNoOverflow(page, "Device backups with the Location filter");
+  await shoot(page, "backups");
+});

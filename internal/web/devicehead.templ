@@ -63,6 +63,9 @@ templ deviceHead(t deviceTabs, attrs templ.Attributes) {
 				}
 			</div>
 			<div class="devhd-meta">
+				if t.Location != "" {
+					<span class="devhd-loc"><span class="sr-only">{ "Location: " }</span><a href={ templ.SafeURL(t.LocHref) }>{ t.Location }</a></span>
+				}
 				<span data-visual-mask>{ t.Address }</span>
 				if t.Hostname != "" {
 					<span data-visual-mask>{ t.Hostname }</span>
