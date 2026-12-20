@@ -18,9 +18,9 @@ import (
 // inventory.Manager); this file only turns its answers into pages.
 //
 // There are two routes and no sub-paths: /devices/locations/{id}/delete would overlap /devices/{id}/backups/delete,
-// which Go's mux refuses at registration. The no-JavaScript pages of one row are GET ?rename=<id> and ?delete=<id>
-// (the page with that row's dialog drawn open; a GET never writes), and the POST names its operation (op=add, rename
-// or delete) and the location (id).
+// which Go's mux refuses at registration. Without JavaScript the links of one row lead to GET ?rename=<id> (the page
+// with that row's dialog drawn open below its header) and ?delete=<id> (the confirmation page); a GET never writes.
+// The POST names its operation (op=add, rename or delete) and the location (id).
 
 const locationsPath = "/devices/locations"
 
@@ -54,8 +54,6 @@ type locationsView struct {
 	// RenameID is the row whose rename dialog is drawn open (a refused rename, or ?rename=): its typed value and error.
 	RenameID           model.LocationID
 	RenameName, RenErr string
-	// DeleteID is the row whose delete dialog is drawn open in the flow (?delete=, the page without JavaScript).
-	DeleteID model.LocationID
 }
 
 // locID reads a location id from a form or query value; false for anything that is no positive number.
@@ -70,14 +68,27 @@ func (h *handler) locationsGet(w http.ResponseWriter, r *http.Request) {
 		lv.RenameID = id
 	}
 	if id, ok := locID(r.URL.Query().Get("delete")); ok {
-		lv.DeleteID = id
+		locs, err := h.d.Locations.ListLocations(r.Context())
+		if err != nil {
+			h.fail(w, r, err)
+			return
+		}
+		for _, l := range locs {
+			if l.ID == id && locDeletable(l) {
+				h.renderActionConfirm(w, r, "locations", actionConfirm{
+					Last: "Delete", Action: locationsPath, CancelHref: locationsPath,
+					Fields: []confirmField{{"op", "delete"}, {"id", locIDText(l.ID)}},
+				}.words(deleteLocationWords(l.Name)))
+				return
+			}
+		}
 	}
 	h.renderLocations(w, r, http.StatusOK, lv)
 }
 
 // renderLocations draws the page from a fresh read of the list: the counts come from the store on every render, so a
-// device moved meanwhile shows, and a refused delete is followed by the list as it is now. A dialog is opened only
-// for a row that has one (an unknown id, the home base and a location with devices have no row to act on).
+// device moved meanwhile shows, and a refused delete is followed by the list as it is now. The rename dialog is opened
+// only for a row of the list; a refused rename whose location is gone by now says that instead of its field error.
 func (h *handler) renderLocations(w http.ResponseWriter, r *http.Request, status int, lv locationsView) {
 	locs, err := h.d.Locations.ListLocations(r.Context())
 	if err != nil {
@@ -86,17 +97,16 @@ func (h *handler) renderLocations(w http.ResponseWriter, r *http.Request, status
 	}
 	v := h.view(r, locationsTitle, "locations", nil)
 	lv.Base, lv.CSRF, lv.Locs = v.Base, v.CSRF, locs
-	var renameRow, deleteRow bool
+	renameRow := false
 	for _, l := range locs {
 		lv.Devices += l.Devices
 		renameRow = renameRow || l.ID == lv.RenameID
-		deleteRow = deleteRow || l.ID == lv.DeleteID && locDeletable(l)
 	}
 	if !renameRow {
+		if lv.RenErr != "" {
+			lv.Problem, status = &locProblem{Kind: "gone", Verb: "rename", ID: lv.RenameID}, http.StatusNotFound
+		}
 		lv.RenameID, lv.RenameName, lv.RenErr = 0, "", ""
-	}
-	if !deleteRow {
-		lv.DeleteID = 0
 	}
 	h.show(w, r, status, "locations", v, locationsPage(lv))
 }
@@ -157,7 +167,7 @@ func (h *handler) locationsRefused(w http.ResponseWriter, r *http.Request, op st
 	status := http.StatusUnprocessableEntity
 	switch {
 	case errors.Is(err, inventory.ErrLocationNameTaken) && op != "delete":
-		field("A location with this name already exists.")
+		field(msgLocationNameTaken)
 	case errors.Is(err, store.ErrNotFound), errors.Is(err, inventory.ErrUnknownLocation):
 		lv.Problem, status = &locProblem{Kind: "gone", Verb: op, ID: id}, http.StatusNotFound
 	case errors.Is(err, inventory.ErrHomeLocation):
@@ -165,7 +175,7 @@ func (h *handler) locationsRefused(w http.ResponseWriter, r *http.Request, op st
 	case errors.Is(err, inventory.ErrLocationInUse):
 		lv.Problem, status = &locProblem{Kind: "inuse", Verb: op, ID: id}, http.StatusConflict
 	case errors.Is(err, inventory.ErrInvalid) && op != "delete":
-		field("Use a name of 1 to 64 printable characters.")
+		field(msgLocationNameInvalid)
 	default:
 		h.fail(w, r, err)
 		return
@@ -185,13 +195,16 @@ func locProblemBanner(lv locationsView) ui.BannerData {
 	b := ui.BannerData{Tone: ui.ToneDanger, Alert: true}
 	switch {
 	case loc == nil || lv.Problem.Kind == "gone":
-		b.Title, b.Text = "Couldn’t "+lv.Problem.Verb+" that location.", "That location no longer exists. The list below is up to date."
+		b.Title, b.Text = msgLocationDeleteGone, msgLocationGone
+		if lv.Problem.Verb == "rename" {
+			b.Title = msgLocationRenameGone
+		}
 	case lv.Problem.Kind == "home":
-		b.Title, b.Text = "Couldn’t delete "+loc.Name+".", "The default location can’t be deleted."
+		b.Title, b.Text = msgLocationNotDeleted(loc.Name), msgLocationIsDefault
 	case loc.Devices == 0: // refused as in use, but empty now: the devices moved out meanwhile
-		b.Title, b.Text = "Couldn’t delete "+loc.Name+".", "A device was in it a moment ago. It is empty now, so you can try again."
+		b.Title, b.Text = msgLocationNotDeleted(loc.Name), msgLocationEmptyNow
 	default:
-		b.Title = "Couldn’t delete " + loc.Name + "."
+		b.Title = msgLocationNotDeleted(loc.Name)
 		b.Text = msgLocationInUse(loc.Devices)
 		b.Action = &ui.Btn{Label: msgShowLocationDevices(loc.Devices), Href: locDevicesHref(lv.Base, loc.ID)}
 	}

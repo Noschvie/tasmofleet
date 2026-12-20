@@ -136,3 +136,26 @@ func msgRenameLocation(devices int) string {
 	}
 	return fmt.Sprintf("Lists, filters and the audit log show the new name. Its %d devices stay in it.", devices)
 }
+
+// msgMoveToDelete is why a location that holds devices cannot be deleted, on its row and on its blocked Delete.
+func msgMoveToDelete(devices int) string {
+	if devices == 1 {
+		return "Move the device to another location to delete this one."
+	}
+	return "Move the devices to another location to delete this one."
+}
+
+// The refusals of the Locations page that depend on no count.
+const (
+	msgLocationNameTaken   = "A location with this name already exists."
+	msgLocationNameInvalid = "Use a name of 1 to 64 printable characters."
+	msgLocationRenameGone  = "Couldn’t rename that location."
+	msgLocationDeleteGone  = "Couldn’t delete that location."
+	msgLocationGone        = "That location no longer exists. The list below is up to date."
+	msgLocationIsDefault   = "The default location can’t be deleted."
+	msgLocationEmptyNow    = "A device was in it a moment ago. It is empty now, so you can try again."
+)
+
+func msgLocationNotDeleted(name string) string {
+	return fmt.Sprintf("Couldn’t delete %s.", name)
+}

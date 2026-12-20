@@ -30,6 +30,29 @@ test.beforeEach(async ({ page }) => {
 
 const row = (page: import("@playwright/test").Page, name: string) => page.locator(".loc-list .urow", { has: page.getByText(name, { exact: true }) });
 
+async function addLocation(page: import("@playwright/test").Page, name: string) {
+  await page.goto(app.url + "/devices/locations");
+  await page.locator(".loc-add").locator("input[name=name]").fill(name);
+  await page.getByRole("button", { name: "Add location" }).click();
+  await expect(row(page, name)).toContainText("No devices");
+}
+
+// placeDevice puts a new device into a location with a direct database write.
+async function placeDevice(location: string, deviceID: number, mac: string) {
+  const { DatabaseSync } = await import("node:sqlite");
+  const db = new DatabaseSync(join(app.dataDir, "tasmofleet.db"));
+  try {
+    db.exec("PRAGMA busy_timeout=5000");
+    const id = (db.prepare("SELECT id FROM locations WHERE name = ?").get(location) as { id: number }).id;
+    const now = Date.now();
+    db.prepare(
+      "INSERT INTO devices (id, name, address, port, mac, created_at, updated_at, location_id) VALUES (?, ?, ?, 80, ?, ?, ?, ?)",
+    ).run(deviceID, `Device ${deviceID}`, `127.0.0.${deviceID % 250}`, mac, now, now, id);
+  } finally {
+    db.close();
+  }
+}
+
 // Why: the page is how an admin creates the second location, renames it and removes one nobody uses. Each step goes
 // through the dialogs a person uses, ends in a redirect with a flash (a refresh never repeats the write), and the
 // destructive Delete opens on Cancel like every other destructive dialog.
@@ -89,7 +112,7 @@ test("a name another location has is a field error, in Add and in Rename", async
   const again = page.locator("dialog[open]");
   await expect(again.getByText("A location with this name already exists.")).toBeVisible();
   await expect(again.locator("input[name=name]")).toHaveValue("HOME BASE");
-  await again.getByRole("button", { name: "Cancel" }).click();
+  await again.getByRole("link", { name: "Cancel" }).click();
   await expect(row(page, "Hut")).toBeVisible();
 });
 
@@ -98,24 +121,10 @@ test("a name another location has is a field error, in Add and in Rename", async
 // the row has the blocked Delete, and delete nothing.
 test("a delete refused because a device moved in meanwhile says why and blocks the row", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
-  await page.goto(app.url + "/devices/locations");
-  await page.locator(".loc-add").locator("input[name=name]").fill("Holiday flat");
-  await page.getByRole("button", { name: "Add location" }).click();
-  await expect(row(page, "Holiday flat")).toContainText("No devices");
+  await addLocation(page, "Holiday flat");
   await page.getByRole("link", { name: "Delete Holiday flat" }).hover(); // the page stays as it is drawn: the dialog is not opened yet
 
-  const { DatabaseSync } = await import("node:sqlite");
-  const db = new DatabaseSync(join(app.dataDir, "tasmofleet.db"));
-  try {
-    db.exec("PRAGMA busy_timeout=5000");
-    const id = (db.prepare("SELECT id FROM locations WHERE name = ?").get("Holiday flat") as { id: number }).id;
-    const now = Date.now();
-    db.prepare(
-      "INSERT INTO devices (id, name, address, port, mac, created_at, updated_at, location_id) VALUES (9341, 'Greenhouse', '127.0.0.41', 80, 'aa:bb:cc:00:41:01', ?, ?, ?)",
-    ).run(now, now, id);
-  } finally {
-    db.close();
-  }
+  await placeDevice("Holiday flat", 9341, "aa:bb:cc:00:41:01");
 
   await page.getByRole("link", { name: "Delete Holiday flat" }).click(); // the stale page still offers it
   await page.locator("dialog[open]").getByRole("button", { name: "Delete location" }).click();
@@ -126,7 +135,7 @@ test("a delete refused because a device moved in meanwhile says why and blocks t
   await expect(page.getByRole("link", { name: "Delete Holiday flat" })).toHaveCount(0);
   const blocked = page.getByRole("button", { name: "Delete Holiday flat" });
   await expect(blocked).toHaveAttribute("aria-disabled", "true");
-  await expect(row(page, "Holiday flat")).toContainText("Move them to another location to delete it.");
+  await expect(row(page, "Holiday flat")).toContainText("Move the device to another location to delete this one.");
   await expect(row(page, "Holiday flat")).toContainText("1 device");
 });
 
@@ -146,31 +155,64 @@ test("an operator has no Locations entry and the page refuses them", async ({ pa
 // in the phone drawer like every other.
 test("phone: the list fits and the blocked reason is on the page", async ({ page }) => {
   await page.setViewportSize({ width: 375, height: 812 });
+  await addLocation(page, "Boat house");
+  await placeDevice("Boat house", 9342, "aa:bb:cc:00:41:02");
   await page.goto(app.url + "/devices/locations");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Locations");
   await expect(page.getByRole("button", { name: "Add location" })).toBeVisible();
-  await expect(row(page, "Holiday flat")).toContainText("Move them to another location to delete it.");
+  await expect(row(page, "Boat house")).toContainText("Move the device to another location to delete this one.");
   await expectNoOverflow(page, "Locations on a phone");
 });
 
-// Why: without JavaScript the Rename link goes to the page with that row's dialog drawn open, so a browser without
-// script can still rename: the confirmation is not a script's alone.
-test("without JavaScript the Rename link opens the page with its form", async ({ browser }) => {
-  const ctx = await browser.newContext({ javaScriptEnabled: false, extraHTTPHeaders: adam });
-  try {
-    const page = await ctx.newPage();
-    await page.goto(app.url + "/devices/locations");
-    await page.locator(".loc-add").locator("input[name=name]").fill("Cabin");
-    await page.getByRole("button", { name: "Add location" }).click();
-    await expect(row(page, "Cabin")).toBeVisible();
-    await page.getByRole("link", { name: "Rename Cabin" }).click();
-    await expect(page).toHaveURL(/\?rename=\d+$/);
-    const dlg = page.locator("dialog[open]");
-    await dlg.locator("input[name=name]").fill("Cabin 2");
-    await dlg.getByRole("button", { name: "Rename" }).click();
-    await expect(page.getByText("Location renamed.")).toBeVisible();
-    await expect(row(page, "Cabin 2")).toBeVisible();
-  } finally {
-    await ctx.close();
-  }
-});
+// Why: a browser without script must still be able to rename and delete, and to change its mind: Cancel is a link, not a
+// script's button. On a phone the form must be on the screen that opens, with its buttons clear of the fixed status bar,
+// or a tap on Delete looks as if nothing happened.
+for (const size of [
+  { width: 1280, height: 900 },
+  { width: 375, height: 812 },
+]) {
+  test(`without JavaScript Rename and Delete work and can be cancelled at ${size.width} px`, async ({ browser }) => {
+    const ctx = await browser.newContext({ javaScriptEnabled: false, extraHTTPHeaders: adam, viewport: size });
+    const name = `Cabin ${size.width}`;
+    try {
+      const page = await ctx.newPage();
+      await addLocation(page, name);
+      const onScreen = async (button: import("@playwright/test").Locator) => {
+        const box = (await button.boundingBox())!;
+        const bar = (await page.locator("footer.sb").boundingBox())!;
+        expect(box.y).toBeGreaterThanOrEqual(0);
+        expect(box.y + box.height).toBeLessThanOrEqual(bar.y);
+      };
+
+      await page.getByRole("link", { name: `Rename ${name}` }).click();
+      await expect(page).toHaveURL(/\?rename=\d+$/);
+      const dlg = page.locator("dialog[open]");
+      await onScreen(dlg.getByRole("button", { name: "Rename" }));
+      await onScreen(dlg.getByRole("link", { name: "Cancel" }));
+      await dlg.getByRole("link", { name: "Cancel" }).click();
+      await expect(page).toHaveURL(/\/devices\/locations$/);
+      await expect(page.locator("dialog[open]")).toHaveCount(0);
+
+      await page.getByRole("link", { name: `Rename ${name}` }).click();
+      await dlg.locator("input[name=name]").fill(`${name} B`);
+      await dlg.getByRole("button", { name: "Rename" }).click();
+      await expect(page.getByText("Location renamed.")).toBeVisible();
+      await expect(row(page, `${name} B`)).toBeVisible();
+
+      await page.getByRole("link", { name: `Delete ${name} B` }).click();
+      await expect(page).toHaveURL(/\?delete=\d+$/);
+      const card = page.locator(".confirm-card");
+      await onScreen(card.getByRole("button", { name: "Delete location" }));
+      await card.getByRole("link", { name: "Cancel" }).click();
+      await expect(page).toHaveURL(/\/devices\/locations$/);
+      await expect(row(page, `${name} B`)).toBeVisible();
+
+      await page.getByRole("link", { name: `Delete ${name} B` }).click();
+      await card.getByRole("button", { name: "Delete location" }).click();
+      await expect(page.getByText("Location deleted.")).toBeVisible();
+      await expect(row(page, `${name} B`)).toHaveCount(0);
+    } finally {
+      await ctx.close();
+    }
+  });
+}

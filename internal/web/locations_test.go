@@ -281,7 +281,7 @@ func TestLocationsPageListsCountsMarksHomeAndBlocksUsed(t *testing.T) {
 		"No devices",
 		`aria-label="Rename Home base"`, `aria-label="Rename Workshop"`,
 		// Delete: blocked while devices are in, a dialog opener while empty
-		`aria-label="Delete Workshop"`, `aria-label="Delete Garden shed"`, `aria-label="Delete Holiday flat"`, "Move them to another location to delete it.",
+		`aria-label="Delete Workshop"`, `aria-label="Delete Garden shed"`, `aria-label="Delete Holiday flat"`, "Move the devices to another location to delete this one.", "Move the device to another location to delete this one.",
 		`data-dialog="dlg-loc-delete-4"`, "Delete Holiday flat?", "Delete location",
 		`data-dialog="dlg-loc-rename-2"`, "Rename Workshop",
 		`name="op" value="add"`, `name="csrf" value="tok"`, "Add location", "A site or a building. Up to 64 characters.",
@@ -470,6 +470,9 @@ func TestLocationsRenameAndDeleteOfAnUnknownIDSayItIsGone(t *testing.T) {
 		err  error
 	}{
 		{"rename", locForm("rename", "id", "99", "name", "Studio"), nil},
+		// The name is checked before the id, so the refusal is about the name; its row is gone, and so is the only
+		// place that could show a field error. Without the banner the dialog would vanish without a word.
+		{"rename with a bad name", locForm("rename", "id", "99", "name", " "), nil},
 		{"delete", locForm("delete", "id", "99"), nil},
 		{"delete (unknown location error)", locForm("delete", "id", "99"), inventory.ErrUnknownLocation},
 	} {
@@ -523,23 +526,40 @@ func TestLocationsBadRequestsNeverReachTheService(t *testing.T) {
 	}
 }
 
-// Why: without JavaScript the Rename and Delete links lead to the page with that row's dialog drawn open, so the
-// confirmation still exists; and a GET is never a write (a link anybody can send), whatever its query says.
-func TestLocationsGetNeverWritesAndDrawsTheDialogOfTheLinkedRow(t *testing.T) {
+// Why: without JavaScript the Rename link leads to the page with that row's dialog drawn open and the Delete link to the
+// confirmation page, so the confirmation still exists. Both need a Cancel that works without a script (a link), and the
+// open form must stand above the list, where a phone shows it. A GET is never a write (a link anybody can send),
+// whatever its query says.
+func TestLocationsGetNeverWritesAndOpensTheFormOfTheLinkedRow(t *testing.T) {
 	f := locSeed()
 	e := setupWith(t, withLocations(f))
 	_, body := e.do(t, "GET", "/devices/locations?rename=2", "admin", nil)
 	if !strings.Contains(dialogTag(body, "dlg-loc-rename-2"), " data-autoopen") {
 		t.Error("?rename=2 does not draw the Workshop dialog open")
 	}
+	const back = `href="/tf/devices/locations"`
+	i, list := strings.Index(body, `<dialog id="dlg-loc-rename-2"`), strings.Index(body, `class="ulist loc-list"`)
+	if i < 0 || list < i {
+		t.Error("the open rename form does not stand above the list")
+	} else if dlg := body[i : i+strings.Index(body[i:], "</dialog>")]; !strings.Contains(dlg, back) || strings.Contains(dlg, "data-close") {
+		t.Error("the open rename form has no Cancel that works without a script")
+	}
+	if strings.Count(body, `id="dlg-loc-rename-2"`) != 1 {
+		t.Error("the Workshop dialog is drawn twice")
+	}
 	_, body = e.do(t, "GET", "/devices/locations?delete=4", "admin", nil)
-	if !strings.Contains(dialogTag(body, "dlg-loc-delete-4"), " open") {
-		t.Error("?delete=4 does not draw the Holiday flat dialog open")
+	for _, want := range []string{
+		"<h1>Delete Holiday flat?</h1>", "No device is in it.", `class="ucard confirm-card"`,
+		`name="op" value="delete"`, `name="id" value="4"`, `name="csrf" value="tok"`, `<a class="btn" ` + back,
+	} {
+		if !strings.Contains(body, want) {
+			t.Errorf("?delete=4 is no confirmation page of Holiday flat: missing %q", want)
+		}
 	}
 	for _, q := range []string{"?rename=99", "?delete=1", "?delete=2", "?rename=x", "?delete=-1"} {
 		resp, body := e.do(t, "GET", "/devices/locations"+q, "admin", nil)
-		if resp.StatusCode != 200 || strings.Contains(body, "data-autoopen") || strings.Contains(dialogTag(body, "dlg-loc-delete-4"), " open") {
-			t.Errorf("%s: status %d or a dialog drawn open that has no row to act on", q, resp.StatusCode)
+		if resp.StatusCode != 200 || strings.Contains(body, "data-autoopen") || strings.Contains(body, "confirm-card") {
+			t.Errorf("%s: status %d or a confirmation that has no row to act on", q, resp.StatusCode)
 		}
 	}
 	if w := f.Writes(); len(w) != 0 {

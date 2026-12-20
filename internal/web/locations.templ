@@ -12,6 +12,11 @@ templ locationsPage(lv locationsView) {
 	if lv.Problem != nil {
 		@ui.Banner(locProblemBanner(lv))
 	}
+	for _, l := range lv.Locs {
+		if l.ID == lv.RenameID {
+			@locRenameDialog(lv, l)
+		}
+	}
 	@ui.CardStacks(3) {
 		@ui.CardStack(2) {
 			<section class="ulist loc-list" aria-label="Locations">
@@ -42,19 +47,23 @@ templ locationsPage(lv locationsView) {
 		}
 	}
 	for _, l := range lv.Locs {
-		@locRenameDialog(lv, l)
+		if l.ID != lv.RenameID {
+			@locRenameDialog(lv, l)
+		}
 		if locDeletable(l) {
-			@ui.Dialog(ui.DialogData{
-				ID: "dlg-loc-delete-" + locIDText(l.ID), Title: "Delete " + l.Name + "?",
-				Body:   "No device is in it. The audit log keeps its name. This cannot be undone.",
-				Action: lv.Base + locationsPath, CSRF: lv.CSRF,
-				Fields: []ui.KVRow{{Key: "op", Value: "delete"}, {Key: "id", Value: locIDText(l.ID)}},
-				Verb:   "Delete location", Danger: true,
-				// ?delete=<id> (the page without JavaScript) draws it open in the flow; with JavaScript the button opens it.
-				Static: lv.DeleteID == l.ID,
-			})
+			@locDeleteDialog(lv, l, deleteLocationWords(l.Name))
 		}
 	}
+}
+
+// locDeleteDialog is the delete dialog of one empty location; its page without JavaScript (?delete=<id>) takes the same words.
+templ locDeleteDialog(lv locationsView, l model.Location, w confirmWords) {
+	@ui.Dialog(ui.DialogData{
+		ID: "dlg-loc-delete-" + locIDText(l.ID), Title: w.Title, Body: w.Text,
+		Action: lv.Base + locationsPath, CSRF: lv.CSRF,
+		Fields: []ui.KVRow{{Key: "op", Value: "delete"}, {Key: "id", Value: locIDText(l.ID)}},
+		Verb:   w.Verb, Danger: true,
+	})
 }
 
 // locRow is one location: its name (the default one marked), the device count as a link to the list filtered by it,
@@ -80,7 +89,7 @@ templ locRow(lv locationsView, l model.Location) {
 					if l.Home {
 						{ " · New devices start here. It can be renamed, not deleted." }
 					} else if l.Devices > 0 {
-						{ " · " }<span id={ "loc-why-" + locIDText(l.ID) }>Move them to another location to delete it.</span>
+						{ " · " }<span id={ "loc-why-" + locIDText(l.ID) }>{ msgMoveToDelete(l.Devices) }</span>
 					}
 				</span>
 			</span>
@@ -90,14 +99,16 @@ templ locRow(lv locationsView, l model.Location) {
 			if locDeletable(l) {
 				@ui.Button(ui.Btn{Label: "Delete", Kind: "danger", Small: true, Href: lv.Base + locationsPath + "?delete=" + locIDText(l.ID), Dialog: "dlg-loc-delete-" + locIDText(l.ID), Aria: "Delete " + l.Name})
 			} else if !l.Home {
-				@ui.Button(ui.Btn{Label: "Delete", Kind: "danger", Small: true, Aria: "Delete " + l.Name, DisabledReason: "Move them to another location to delete it.", ReasonID: "loc-why-" + locIDText(l.ID), ReasonShared: true})
+				@ui.Button(ui.Btn{Label: "Delete", Kind: "danger", Small: true, Aria: "Delete " + l.Name, DisabledReason: msgMoveToDelete(l.Devices), ReasonID: "loc-why-" + locIDText(l.ID), ReasonShared: true})
 			}
 		</span>
 	</div>
 }
 
 // locRenameDialog is the rename dialog of one row, written by hand: it holds a field, which ui.Dialog has not. A refused
-// rename (or ?rename=<id>) draws it open, and dialog.js turns it into a modal once (data-autoopen).
+// rename (or ?rename=<id>) draws it open, and dialog.js turns it into a modal once (data-autoopen). Without JavaScript
+// the open one is a box in the page: it stands right below the header, where a phone shows it, and its Cancel is a link
+// back to the list, because data-close needs the script.
 templ locRenameDialog(lv locationsView, l model.Location) {
 	<dialog id={ "dlg-loc-rename-" + locIDText(l.ID) } class="udlg" aria-labelledby={ "dlg-loc-rename-" + locIDText(l.ID) + "-h" } open?={ lv.RenameID == l.ID } data-autoopen?={ lv.RenameID == l.ID }>
 		<form method="post" action={ templ.SafeURL(lv.Base + locationsPath) } class="udlg-in">
@@ -108,7 +119,11 @@ templ locRenameDialog(lv locationsView, l model.Location) {
 			<p class="udlg-body">{ locRenameBody(l) }</p>
 			@ui.Field(ui.FieldData{Label: "Name", Name: "name", Value: locRenameValue(lv, l), Help: "Up to 64 characters.", Error: locRenameError(lv, l), Autofocus: lv.RenameID == l.ID})
 			<div class="udlg-foot">
-				@ui.Button(ui.Btn{Label: "Cancel", Attrs: templ.Attributes{"data-close": true}})
+				if lv.RenameID == l.ID {
+					@ui.Button(ui.Btn{Label: "Cancel", Href: lv.Base + locationsPath})
+				} else {
+					@ui.Button(ui.Btn{Label: "Cancel", Attrs: templ.Attributes{"data-close": true}})
+				}
 				@ui.Button(ui.Btn{Label: "Rename", Kind: "primary", Type: "submit"})
 			</div>
 		</form>
