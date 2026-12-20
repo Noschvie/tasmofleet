@@ -333,3 +333,38 @@ func TestEditSaysTheLastLocationIsGone(t *testing.T) {
 		t.Errorf("status %d; want 422 with the reason in the page's banner: %s", res.StatusCode, body)
 	}
 }
+
+// Why: the port is refused after every other field was read (#1130), so a wrong port must not undo the place just
+// chosen: the person corrects the port, saves, and the device has to move. A place that is no id is not offered back,
+// and the select then stands on the stored one.
+func TestEditBadPortKeepsTheChosenLocation(t *testing.T) {
+	e, _, id, loc := locEdit(t)
+	for posted, want := range map[string]string{"1": `<option value="1" selected>`, "shed": `<option value="` + locIDText(loc) + `" selected>`} {
+		res, body := e.do(t, "POST", "/devices/"+strconv.FormatInt(int64(id), 10), "admin", editPost(url.Values{"location": {posted}, "port": {"99999"}}))
+		if res.StatusCode != 422 || !strings.Contains(body, "port number between 1 and 65535") {
+			t.Fatalf("location %s: status %d, want 422 for the port", posted, res.StatusCode)
+		}
+		if !strings.Contains(body, want) {
+			t.Errorf("location %s: the redrawn form lacks %s", posted, want)
+		}
+	}
+}
+
+// Why: a live reload swaps the rows and not the filter bar. When the location the list is narrowed to is deleted
+// meanwhile, the rows must not become the whole fleet under a bar that still names the place: "Select all" would then
+// take every device.
+func TestLiveReloadNeverWidensAGoneLocation(t *testing.T) {
+	e := locListEnv(t, threePlaces())
+	_, body := e.do(t, "GET", "/devices/table?location=99", "operator", nil, "HX-Request", "true")
+	if got := listedIDs(body); got != "" {
+		t.Errorf("device list: rows %q, want none", got)
+	}
+	b, _, _, _ := sysEnvFull(t, true, func(d *Deps) {
+		d.BackupFleet, d.Locations = fleetFixture(time.Now()), threePlaces()
+		d.Inventory = newInv(model.Device{ID: 1, Name: "attic", Address: "10.0.0.1", LocationID: model.HomeLocation})
+	}, "TASMOFLEET_BACKUP_DAYS=mon,tue,wed,thu,fri,sat,sun")
+	_, body = b.do(t, "GET", "/devices/backups?location=99&filter=all", "admin", nil, "HX-Request", "true")
+	if strings.Contains(body, `aria-label="Select attic"`) {
+		t.Error("Device backups: the reload lists a device that is not in the place")
+	}
+}

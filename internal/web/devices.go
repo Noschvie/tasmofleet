@@ -336,7 +336,7 @@ func (h *handler) devicesPageData(r *http.Request, v view) (devicesPage, error) 
 		return devicesPage{}, err
 	}
 	f := filterOf(r.URL.Query())
-	f.Loc = knownLocation(locs, f.Loc)
+	f.Loc = filterLocation(r, locs, f.Loc)
 	facts := h.fleetFacts(r.Context(), actor(r))
 	facts.annotate(rows)
 	h.annotateStability(r.Context(), rows)

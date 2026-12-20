@@ -468,7 +468,7 @@ func (h *handler) fleetOf(r *http.Request, admin bool) (*fleetView, error) {
 		return nil, err
 	}
 	bar := barFilterOf(r.URL.Query())
-	bar.Loc = knownLocation(locs, bar.Loc)
+	bar.Loc = filterLocation(r, locs, bar.Loc)
 	devs, err := h.d.Inventory.List(ctx)
 	if err != nil {
 		return nil, err

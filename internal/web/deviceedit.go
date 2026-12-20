@@ -31,6 +31,7 @@ type deviceForm struct {
 	RetryMQTT bool
 	TagsText  string
 	Locs      []model.Location // the Location select (#1341), drawn while there is more than one
+	StoredLoc model.LocationID // the location as saved, for a redraw whose posted one is gone
 	Error     string
 	ErrField  string // input the Error belongs to; empty: a page-level error
 	// Unverified is set when the new address could not prove the device's MAC
@@ -79,6 +80,9 @@ func (h *handler) renderForm(w http.ResponseWriter, r *http.Request, status int,
 		return
 	}
 	f.Locs = locs
+	if f.StoredLoc != 0 && knownLocation(locs, f.Device.LocationID) == 0 {
+		f.Device.LocationID = f.StoredLoc // no option is the posted one, and a browser would choose the first
+	}
 	if f.ErrField == "location" && len(locs) < 2 {
 		f.ErrField = "" // no select to stand at: the page's banner says it
 	}
@@ -179,6 +183,14 @@ func applyForm(r *http.Request, d model.Device) (model.Device, error) {
 	if v, ok := r.PostForm["environment"]; ok && len(v) > 0 {
 		d.Environment = model.Environment(v[0])
 	}
+	// A post without the field keeps the location: the select is drawn only while there is more than one (#1341).
+	if v, ok := r.PostForm["location"]; ok && len(v) > 0 {
+		if id, ok := locID(v[0]); ok {
+			d.LocationID = id
+		} else {
+			d.LocationID = -1 // no location has it, so the inventory refuses it; 0 would keep the stored one
+		}
+	}
 	// The port is read and refused last: a refused post redraws the form from the returned device, so every
 	// field the person typed must be on it already (#1130). A bad port leaves it 0, the form's "empty".
 	d.Port = 0
@@ -188,14 +200,6 @@ func applyForm(r *http.Request, d model.Device) (model.Device, error) {
 			return d, errBadPort
 		}
 		d.Port = n
-	}
-	// A post without the field keeps the location: the select is drawn only while there is more than one (#1341).
-	if v, ok := r.PostForm["location"]; ok && len(v) > 0 {
-		id, ok := locID(v[0])
-		if !ok {
-			return d, inventory.ErrUnknownLocation
-		}
-		d.LocationID = id
 	}
 	return d, nil
 }
@@ -263,7 +267,7 @@ func (h *handler) deviceUpdate(w http.ResponseWriter, r *http.Request) {
 	d, err := applyForm(r, old) // starts from the stored record, so the password and identity survive
 	form := deviceForm{Device: d, HasPassword: old.HTTPPassword != "", ClearPassword: r.PostFormValue("clear_password") == "1" && r.PostFormValue("http_password") == "",
 		RetryMQTT: r.PostFormValue("retry_mqtt_password") == "1" && r.PostFormValue(fieldMQTTPassword) == "" && showsState(r, old),
-		Stored:    old.Name, MQTTMode: old.MQTTPasswordMode, MQTTShown: old.MQTTPasswordMode}
+		Stored:    old.Name, StoredLoc: old.LocationID, MQTTMode: old.MQTTPasswordMode, MQTTShown: old.MQTTPasswordMode}
 	var mq mqttChange
 	if h.d.MQTTPasswords != nil {
 		var msg string
@@ -295,9 +299,6 @@ func (h *handler) deviceUpdate(w http.ResponseWriter, r *http.Request) {
 	}
 	if err != nil {
 		form.ErrField, form.Error = formProblem(err)
-		if form.ErrField == "location" {
-			form.Device.LocationID = old.LocationID // no option is the refused one, and a browser would choose the first
-		}
 		if errors.Is(err, store.ErrNotFound) {
 			h.notFoundDevice(w, r)
 			return

@@ -1831,7 +1831,7 @@ target `location:<id>` with the name, and a move as `device.update` with `change
 and `location_from`, `location_to` (the names). While more than one location exists, the shared
 filter bar of the device list and Device backups has a Location select (`?location=<id>`, every
 location with its count, also shown while the parameter is set; an id no location has reads as
-All), the device header names the location with a link to that list, and the Edit page has a
+All on a page load, and matches no device in a live reload, which leaves the bar as it is), the device header names the location with a link to that list, and the Edit page has a
 Location select (a post without it keeps the location, an unknown one is a field error). The
 device list's Location column is optional (off by default, sortable by name). With the home base
 alone only its entry in the Columns menu shows.

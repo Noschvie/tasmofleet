@@ -272,6 +272,16 @@ func knownLocation(locs []model.Location, id model.LocationID) model.LocationID 
 	return 0
 }
 
+// filterLocation is knownLocation for the page of r. A live reload swaps only the rows and leaves the filter bar as it
+// is: it keeps an id that is gone, which no device has, or a list narrowed to one place would grow to the whole fleet
+// under a bar that still names the place. The next page load reads it as All.
+func filterLocation(r *http.Request, locs []model.Location, id model.LocationID) model.LocationID {
+	if r.Header.Get("HX-Request") != "" {
+		return id
+	}
+	return knownLocation(locs, id)
+}
+
 // locations is the list for a page that names locations: none without the service.
 func (h *handler) locations(ctx context.Context) ([]model.Location, error) {
 	if h.d.Locations == nil {
