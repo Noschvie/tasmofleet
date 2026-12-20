@@ -320,3 +320,18 @@ func msgPruneAttempts(n int) string {
 
 // msgAttemptInAudit follows every deletion of a failed attempt.
 const msgAttemptInAudit = "The audit log keeps the failure."
+
+// msgGroupCount is the count of a location heading of the grouped device list (#1732): "5 devices · 2 offline".
+func msgGroupCount(devices, offline int) string {
+	out := fmt.Sprintf("%d devices", devices)
+	if devices == 1 {
+		out = "1 device"
+	}
+	if offline > 0 {
+		out += fmt.Sprintf(" · %d offline", offline)
+	}
+	return out
+}
+
+// msgGroupLocationGone heads the devices of a location that was deleted while the list was built.
+const msgGroupLocationGone = "Unknown location"
