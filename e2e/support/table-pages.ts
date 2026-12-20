@@ -278,12 +278,23 @@ export function tablePages(ctx: TableContext): TablePage[] {
       path: () => "/devices",
       sites: [site("bulkedit.templ", "bulkEditPreview")],
       prepare: async (page) => {
+        // all four columns: Location is drawn when the edit moves devices, which needs a second location (#1341)
+        const list = page.url();
+        await page.goto(new URL("/devices/locations", list).href);
+        if ((await page.locator(".loc-list .urow", { hasText: "Workshop" }).count()) === 0) {
+          await page.locator(".loc-add input[name=name]").fill("Workshop");
+          await page.getByRole("button", { name: "Add location" }).click();
+          await expect(page.locator(".loc-list .urow", { hasText: "Workshop" })).toBeVisible();
+        }
+        await page.goto(list);
+        await settled(page);
         // the first three devices, as a row's box or (below 45rem) a card's label; nothing is saved
         const picks = page.locator("table[data-table=devices] tbody input[type=checkbox], label.dcard-sel").filter({ visible: true });
         for (let i = 0; i < 3; i++) await picks.nth(i).click();
         await page.locator("[data-bulkbar]").getByRole("button", { name: "Edit…" }).click();
         const dialog = page.locator("dialog#dlg-bulk");
         await dialog.getByLabel("Add tags").fill("outdoor, garden");
+        await dialog.getByLabel("Move to location").selectOption({ label: "Workshop" });
         await dialog.getByRole("button", { name: "Preview" }).click();
         await expect(dialog.getByRole("heading", { name: /: preview$/ })).toBeVisible();
       },
