@@ -15,6 +15,7 @@ import (
 	"github.com/hellwand/tasmofleet/internal/notify"
 	"github.com/hellwand/tasmofleet/internal/schedule"
 	"github.com/hellwand/tasmofleet/internal/store"
+	"github.com/hellwand/tasmofleet/internal/web"
 )
 
 const (
@@ -80,6 +81,8 @@ func (a *runtime) updateMetrics(ctx context.Context) {
 	}
 	std.SetDevices(samples)
 
+	a.statusMetrics(ctx, devs)
+
 	std.SetBackupAges(backupSamples(ctx, devs, a.backups), a.svc.Sys.Snapshot().MetricsDeviceLabels)
 	if a.cache != nil {
 		std.FirmwareCache.With().Set(float64(dirSize(filepath.Join(a.cfg.DataDir, "firmware"))))
@@ -93,6 +96,33 @@ func (a *runtime) updateMetrics(ctx context.Context) {
 		}
 		std.OTAJobsActive.With().Set(float64(atWork))
 	}
+}
+
+// statusMetrics exports the status of the fleet and its locations (#1624), judged as on the dashboard.
+func (a *runtime) statusMetrics(ctx context.Context, devs []model.Device) {
+	s, sys := a.fleetStatus(), a.svc.Sys.Snapshot()
+	if s == nil || !sys.MetricsEnabled {
+		return
+	}
+	dev := map[model.DeviceID]int{}
+	if a.policy != nil {
+		rep, err := a.policy.Report(ctx)
+		if err != nil {
+			a.log.Warn("metrics: policy report", "err", err)
+			return
+		}
+		dev = web.Deviations(rep)
+	}
+	locs, err := s.Locations(ctx, devs, dev)
+	if err != nil {
+		a.log.Warn("metrics: location status", "err", err)
+		return
+	}
+	samples := make([]metrics.LocationSample, len(locs))
+	for i, l := range locs {
+		samples[i] = metrics.LocationSample{ID: int64(l.Location.ID), Name: l.Location.Name, Status: l.Status}
+	}
+	a.svc.Std.SetStatus(samples, sys.MetricsDeviceLabels)
 }
 
 // backupLister is the part of backup.Manager that backupSamples reads.

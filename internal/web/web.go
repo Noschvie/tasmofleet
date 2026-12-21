@@ -125,7 +125,9 @@ type Deps struct {
 	Inventory inventory.Service
 	// Locations is the list of locations (#1341). The Locations page (/devices/locations) uses it; package app always sets it.
 	Locations Locations
-	Health    health.Tracker
+	// FleetStatus rolls the devices of each location up for the dashboard (#1343); nil draws no location tiles.
+	FleetStatus FleetStatus
+	Health      health.Tracker
 	// ProbeHTTP, if set, asks for one HTTP check of a device when its page is opened (health.Service.ProbeHTTP);
 	// it is rate-limited there and never blocks.
 	ProbeHTTP   func(model.DeviceID)

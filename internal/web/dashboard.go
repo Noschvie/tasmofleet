@@ -40,7 +40,8 @@ type dashView struct {
 	// AddHref is the "Add devices" button (admins); empty hides it. NewUpdate likewise.
 	AddHref, NewUpdate string
 	Tiles              []ui.StatTileData
-	OK, Off, Unk       int // the health bar
+	OK, Off, Unk       int               // the health bar
+	Locs               []ui.StatTileData // one per location (#1343); none with a single location and in Simple mode
 	// AttTitle is the heading of "Needs attention" with the number of its entries; Att its content (#1109).
 	AttTitle string
 	Att      ui.AttentionData
@@ -150,6 +151,9 @@ func (h *handler) dashboard(w http.ResponseWriter, r *http.Request) {
 	}
 	d.Tiles = dashTiles(v.Base, tiles)
 	d.OK, d.Off, d.Unk = s.Online, s.Offline, s.Unknown
+	if !v.Simple { // Simple mode (#1051) leaves Locations out
+		d.Locs = h.locationTiles(r.Context(), v.Base, rows, facts)
+	}
 	now := h.d.Clock.Now()
 	attRows := rows
 	if v.Simple { // no policy reason in Simple mode (#1051): a device is not listed for it, nor counted; the rows stay as they are

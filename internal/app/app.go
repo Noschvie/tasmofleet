@@ -133,6 +133,8 @@ type runtime struct {
 	notifiedBatches sync.Map           // transactions whose "update finished" message was sent
 	mqttKnown       *knownIndex
 	tracker         *health.Service
+	statusMu        sync.Mutex // guards status: the pages and the metrics loop ask for it
+	status          *fleetStatus
 	fw              *firmwareState // the firmware each device runs right now, for read suppression (#558)
 	backups         *backup.Manager
 	settings        *settings.Manager
@@ -916,6 +918,9 @@ func (a *runtime) webDeps(guard web.Guard) web.Deps {
 		deps.Settings = lockedSettings{SettingsService: s, g: g, onBroker: a.brokerHost.later}
 	}
 	deps.Policy = a.policy
+	if s := a.fleetStatus(); s != nil {
+		deps.FleetStatus = s
+	}
 	if a.policyCheck != nil {
 		deps.PolicyCheck = a.policyCheck
 	}

@@ -154,6 +154,7 @@ everything.
 | `events`                           | in-process pub/sub                                                                                            | `Hub{Publish, Subscribe}`, `Event`, `Topic`                                                                                                                                                                                                                                                   |
 | `inventory`                        | device service                                                                                                | `Service{List, Get, Create, Update, Delete, Upsert}`                                                                                                                                                                                                                                          |
 | `locexpect` | a location's expected values (§11.1) | `Clean(LocationExpect)`, `Compare(LocationExpect, Facts) []Check`, `Changed`; pure |
+| `fleetstatus` | the status of a device, a location and the fleet (§11.1) | `Device(now, Facts) Status`, `Group.Add`, `Top([]Group)`; pure |
 | `tasmoadmin`                       | import parsers                                                                                                | `ParseRows(r, key)`, `ParseConfig(r)`                                                                                                                                                                                                                                                      |
 | `backup`                           | backups                                                                                                       | `Service{Backup, List, Open}`, `Decoder{Version, Decode}`                                                                                                                                                                                                                                     |
 | `audit`                            | audit trail                                                                                                   | `Recorder{Record}`, `RedactKeys`                                                                                                                                                                                                                                                              |
@@ -1860,6 +1861,22 @@ card (design-system.md), for every role, not in Simple mode. Where the location 
 MQTT host and its port, and the Identity card's "Differs from broker host" (#1330) is left out. A refused value is a
 `locexpect.FieldError` inside `ErrInvalid`: the error of that input. The audit names the changed fields, not their values.
 
+Location status (#1343, stage 3 of #1337). The rules are the pure package `internal/fleetstatus`; `internal/app/fleetstatus.go`
+collects the facts from what TasmoFleet already knows, so asking for the status causes no device traffic.
+
+| Device status | When |
+| ------------- | ---- |
+| `critical` | offline for 5 minutes or longer, whether the LWT or failed polls say so. Not while a job at work, a restore or another operation of TasmoFleet holds the device |
+| `warning` | differs from an expected value of its location, or from a policy rule; a newer stable release exists; its newest backup attempt failed; its values are stale; it refuses the stored login |
+| `unknown` | it never answered, or nothing was heard since the start, and nothing of the above is known |
+| `ok` | everything else. A fact that is not read yet (a policy value, an expected value, the release list) is no warning |
+
+A location has the worst status of its **production** devices, in the order critical, warning, unknown, ok. Development and lab
+devices are counted beside it and never degrade it; a location without a production device has no verdict. The top status is the
+worst location that has one. The dashboard shows one tile per location (name, status, "1 of 14 production devices offline · 3
+devices with warnings · 2 development or lab offline") that links to `/devices?location=N`, only with more than one location and not in
+Simple mode. The status in the header and its history are #1623.
+
 The device list can be grouped by location (#1732): "Group by: Nothing / Location" in the filter bar (the phone's Filters
 fold), offered only while more than one location exists, `?group=location` in the address like a filter, so links, sorts and
 the live reload keep it (an old link in a one-location fleet shows the plain list and does not pass it on). Grouping orders,
@@ -3255,7 +3272,7 @@ missing for them; each page still enforces its own permission. Simple mode (`UI_
 Locations, Builder, TasmoFleet backup and Audit log. Groups and pages:
 
 - **Dashboard** (Overview): six stat tiles (Online, Offline, Unknown, Firmware behind, Policy
-  deviations, New devices found; each links to a filtered device list), the fleet health bar,
+  deviations, New devices found; each links to a filtered device list), the fleet health bar, with more than one location a tile per location (#1343, §11.1),
   "Needs attention" and the newest transactions, with the plans that wait for their start as a line on top
   of that card (#707).
 - **Devices**: _List_, _Policy_, _Device backups_ (#409, 0.29.0: the fleet's backup state on one page, content width like the Dashboard) and _Templates_ (GPIO templates) and _Locations_ (#1341, admins only, last in the group; not in Simple mode). _Add devices_ (`/devices/new`, admin) is not in the menu: the Add devices button of the device list and of the Dashboard opens it. Since 0.27.0 it is one page with four boxes: Discovered and
@@ -3289,7 +3306,8 @@ component, device, job, batch, request_id, remote, user`. No secrets (redactor),
 - **Metrics** (`/metrics`, contract with `deploy/grafana/tasmofleet.json`): see the package
   doc of `internal/metrics`. Labels have low cardinality: device names only on
   `tasmofleet_backup_last_success_timestamp_seconds` and the optional
-  `tasmofleet_device_*` gauges (fleet of tens; `docs/metrics.md`).
+  `tasmofleet_device_*` gauges (fleet of tens; `docs/metrics.md`). `tasmofleet_status` and, with names allowed, the
+  `tasmofleet_location_*` gauges come from the same status as the dashboard's location tiles (#1624, §11.1).
 - **Health**: `/healthz` = process alive (blackbox probe). `/readyz` = DB, OIDC discovery,
   listeners.
 - **Audit**: database table plus the UI page. Each audit write is also logged at info. When the

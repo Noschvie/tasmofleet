@@ -67,6 +67,9 @@ test("with one location there is no filter, no header entry and no field", async
   await page.goto(app.url + href + "/edit");
   await expect(page.getByRole("combobox", { name: "Environment" })).toBeVisible();
   await expect(pick(page)).toHaveCount(0);
+  await page.goto(app.url + "/");
+  await expect(page.locator(".health-bar")).toBeVisible();
+  await expect(page.locator(".dash-locs"), "one location: the tiles above say it all").toHaveCount(0);
 });
 
 test("a device moved on the Edit page shows its location in the header, the column and the filter", async ({ page }) => {
@@ -240,4 +243,26 @@ test("Group by location puts each location under a heading that folds it away", 
   await expect(table.locator("tr.grp")).toHaveCount(0);
   await page.reload();
   await expect(table.locator("thead th.c-loc")).toBeVisible({ visible: locOn });
+});
+
+// Why (#1343): the dashboard answers "is everything fine out there" per place, and a click must land on that place's devices.
+test("the dashboard has a tile per location that opens its devices", async ({ page }) => {
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await page.goto(app.url + "/");
+  const tiles = page.locator(".dash-locs .stat-tile");
+  await expect(tiles).toHaveCount(2);
+  await expect(tiles.first().locator(".stat-label"), "the home base first").toHaveText("Home base");
+  const tile = tiles.filter({ hasText: place });
+  await expect(tile.locator(".stat-value")).toHaveText(/^(OK|Warning|Critical|Unknown)$/);
+  await expect(tile.locator(".stat-hint")).toHaveText(/^1 /);
+  for (const width of [1280, 768, 375, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectNoOverflow(page, `dashboard with locations at ${width}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
+  await shoot(page, "dashboard");
+  await tile.click();
+  await expect(page).toHaveURL(/\/devices\?location=\d+$/);
+  await expect(page.locator('table[data-table="devices"] tbody tr')).toHaveCount(1);
+  await expect(row(page, moved)).toBeVisible();
 });

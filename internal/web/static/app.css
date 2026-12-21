@@ -4797,6 +4797,38 @@ button.btn[aria-disabled="true"]:focus-visible {
   border-color: var(--color-border-strong);
   color: var(--color-text);
 }
+/* The location tiles of the dashboard (#1343): a word instead of a number, and a longer line of counters. */
+.dash-locs {
+  margin-bottom: var(--sp-18);
+}
+.dash-locs > h2 {
+  margin: 0 0 var(--sp-8);
+}
+.loc-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(min(100%, 230px), 1fr));
+  gap: var(--sp-10);
+}
+@media (max-width: 44.99rem) {
+  /* compact, as the tiles above: "Needs attention" stays near */
+  .loc-grid > .stat-tile {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: center;
+    gap: var(--sp-2) var(--sp-8);
+    padding: var(--sp-8) var(--sp-12);
+  }
+  .loc-grid > .stat-tile .stat-hint {
+    grid-column: 1 / -1;
+  }
+}
+.loc-grid .stat-label {
+  overflow-wrap: anywhere; /* a location name is up to 64 characters and may have no space */
+}
+.loc-grid .stat-value {
+  font-size: var(--fs-title-sm);
+  letter-spacing: normal;
+}
 .stat-label {
   display: flex;
   align-items: center;

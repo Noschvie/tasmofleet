@@ -17,6 +17,12 @@
 //	tasmofleet_http_requests_total{route,code}     counter
 //	tasmofleet_audit_errors_total                  counter
 //	tasmofleet_build_info{version,decoder}         gauge
+//	tasmofleet_status{status}                      gauge
+//
+// Per-location gauges (#1624), also only while METRICS_DEVICE_LABELS is on: they carry the location's name.
+//
+//	tasmofleet_location_status{location,id,status}   gauge
+//	tasmofleet_location_devices{location,id,status}  gauge
 //
 // Per-device gauges, exported only while METRICS_DEVICE_LABELS is on (see
 // docs/metrics.md). Labels: device (inventory name), id (inventory id), plus
@@ -59,6 +65,10 @@ var ContractMetrics = map[string]string{
 	"tasmofleet_http_requests_total":                   "counter",
 	"tasmofleet_audit_errors_total":                    "counter",
 	"tasmofleet_build_info":                            "gauge",
+	"tasmofleet_status":                                "gauge",
+
+	"tasmofleet_location_status":  "gauge",
+	"tasmofleet_location_devices": "gauge",
 
 	"tasmofleet_device_up":                          "gauge",
 	"tasmofleet_device_uptime_seconds":              "gauge",
@@ -244,6 +254,10 @@ type Standard struct {
 	HTTPRequests  *Vec // {route,code}
 	AuditErrors   *Vec // no labels
 
+	Status *Vec // {status}; see SetStatus
+	// Per-location gauges, filled by SetStatus only with METRICS_DEVICE_LABELS.
+	LocationStatus, LocationDevices *Vec // {location,id,status}
+
 	// Per-device gauges, filled by SetDevices only with METRICS_DEVICE_LABELS.
 	DeviceUp, DeviceUptime, DeviceRSSI, DeviceSignal, DeviceLastSeen *Vec // {device,id}
 	DevicePower, DeviceEnergyTotal, DeviceEnergyToday                *Vec // {device,id,channel}
@@ -266,6 +280,10 @@ func NewStandard(r *Registry, version string, decoder bool) *Standard {
 		MQTTConnected:    r.Gauge("tasmofleet_mqtt_connected", "1 if the MQTT connection is up."),
 		HTTPRequests:     r.Counter("tasmofleet_http_requests_total", "HTTP requests by route pattern and status code.", "route", "code"),
 		AuditErrors:      r.Counter("tasmofleet_audit_errors_total", "Failed audit writes."),
+
+		Status:          r.Gauge("tasmofleet_status", "1 for the status of the fleet, the worst of its locations; 0 for the others.", "status"),
+		LocationStatus:  r.Gauge("tasmofleet_location_status", "1 for the status of the location, the worst of its production devices; 0 for the others. A location without a production device has no series.", "location", "id", "status"),
+		LocationDevices: r.Gauge("tasmofleet_location_devices", "Production devices of the location by status.", "location", "id", "status"),
 
 		DeviceUp:              r.Gauge("tasmofleet_device_up", "1 if the device is online, 0 if stale, offline or rejecting credentials. Devices never observed since start have no series.", "device", "id"),
 		DeviceUptime:          r.Gauge("tasmofleet_device_uptime_seconds", "Device uptime from the last STATE or Status 11.", "device", "id"),

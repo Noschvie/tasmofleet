@@ -132,3 +132,25 @@ func TestOTAJobsActiveLeavesOutScheduledJobs(t *testing.T) {
 		t.Fatalf("want 2 jobs at work (queued and preflight, not the scheduled one):\n%s", got)
 	}
 }
+
+// Why (#1624): the status series exist only if the metrics loop asks the same service as the dashboard. Names of
+// locations stay out while "Device names in the metrics" is off, which is the default.
+func TestStatusMetricsAreExported(t *testing.T) {
+	svc := importServices(t)
+	if _, err := svc.Store.CreateDevice(t.Context(), model.Device{Name: "silent", Address: "192.0.2.1"}); err != nil {
+		t.Fatal(err)
+	}
+	bm, err := backup.New(backup.Options{DataDir: t.TempDir(), Devices: svc.Store, Store: svc.Store, Client: svc.Client, Log: svc.Log})
+	if err != nil {
+		t.Fatal(err)
+	}
+	a := &runtime{svc: svc, cfg: svc.Cfg, log: svc.Log, tracker: health.New(health.Deps{}, health.Options{}), backups: bm}
+	a.updateMetrics(t.Context())
+	got := scrape(svc.Metrics)
+	if !strings.Contains(got, "\ntasmofleet_status{status=\"unknown\"} 1\n") {
+		t.Errorf("a fleet nobody has heard from is unknown:\n%s", got)
+	}
+	if strings.Contains(got, "tasmofleet_location_status{") {
+		t.Error("the names of the locations are exported although names are off")
+	}
+}

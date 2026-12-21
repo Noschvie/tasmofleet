@@ -35,6 +35,16 @@ templ dashboardPage(d dashView) {
 				}
 			</div>
 			@ui.HealthBar(d.OK, d.Off, d.Unk)
+			if len(d.Locs) > 0 {
+				<section class="dash-locs" aria-labelledby="dash-locs-h">
+					<h2 id="dash-locs-h">Locations</h2>
+					<div class="loc-grid">
+						for _, t := range d.Locs {
+							@ui.StatTile(t)
+						}
+					</div>
+				</section>
+			}
 			@ui.CardStacks(dashStacks(d)) {
 				@ui.CardStack(1) {
 					@ui.ListCard(d.AttTitle, "All devices", d.Base+"/devices") {

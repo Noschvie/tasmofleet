@@ -27,6 +27,26 @@ A device without any backup has no series.
 time() - tasmofleet_backup_last_success_timestamp_seconds > 7 * 86400
 ```
 
+`tasmofleet_status{status}` is the status of the fleet: 1 for the one that holds, 0 for the others, with `status` one of
+`ok`, `warning`, `critical` and `unknown`. It is the worst status of the locations, by the rules of the dashboard's location
+tiles: only production devices count, and a device is critical once it has been offline for 5 minutes.
+
+## Per-location gauges
+
+Exported only while **Device names in the metrics** is on, because they carry the location's name.
+
+| Metric                                            | Meaning                                                                                |
+| ------------------------------------------------- | -------------------------------------------------------------------------------------- |
+| `tasmofleet_location_status{location,id,status}`  | 1 for the status of the location, 0 for the others                                     |
+| `tasmofleet_location_devices{location,id,status}` | how many of its production devices have that status; development and lab are left out  |
+
+A location without a production device has no series. `id` stays when a location is renamed.
+
+```promql
+# A location is critical
+tasmofleet_location_status{status="critical"} == 1
+```
+
 ## Per-device gauges
 
 Exported only while the setting **Device names in the metrics** (`METRICS_DEVICE_LABELS`, System

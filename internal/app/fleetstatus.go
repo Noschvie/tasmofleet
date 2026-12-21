@@ -26,8 +26,7 @@ type statusStore interface {
 // dashboard and /metrics both ask it, so they cannot disagree. It reads what TasmoFleet already knows and never a device.
 type fleetStatus struct {
 	store    statusStore
-	report   func(context.Context) (web.PolicyReport, error) // nil: no policy
-	releases func() []firmware.Release                       // nil: no release list
+	releases func() []firmware.Release // nil: no release list
 	health   func() map[model.DeviceID]model.Health
 	held     func(model.DeviceID) bool // a restore, command or the like holds the device
 	backups  backup.Service
@@ -47,8 +46,9 @@ type placeRead struct {
 // locationStatus is what the dashboard draws and /metrics exports.
 type locationStatus = web.LocationStatus
 
-// Locations returns the status of every location, in the order of the Locations page.
-func (s *fleetStatus) Locations(ctx context.Context, devs []model.Device) ([]locationStatus, error) {
+// Locations returns the status of every location, in the order of the Locations page. deviations is how many values of a
+// device differ from the policy: the caller has the report already, and it reads the backup of every device.
+func (s *fleetStatus) Locations(ctx context.Context, devs []model.Device, deviations map[model.DeviceID]int) ([]locationStatus, error) {
 	locs, err := s.store.ListLocations(ctx)
 	if err != nil {
 		return nil, err
@@ -61,18 +61,6 @@ func (s *fleetStatus) Locations(ctx context.Context, devs []model.Device) ([]loc
 	for _, j := range jobs {
 		if j.State != model.JobScheduled && j.State != model.JobQueued { // these have not touched the device yet
 			busy[j.DeviceID] = true
-		}
-	}
-	deviating := map[model.DeviceID]bool{}
-	if s.report != nil {
-		rep, err := s.report(ctx)
-		if err != nil {
-			return nil, err
-		}
-		for _, f := range rep.Findings {
-			if !f.Unknown { // a value that was not read is no deviation
-				deviating[f.DeviceID] = true
-			}
 		}
 	}
 	latest := ""
@@ -102,7 +90,7 @@ func (s *fleetStatus) Locations(ctx context.Context, devs []model.Device) ([]loc
 		f := fleetstatus.Facts{
 			Production: d.Environment != model.EnvDevelopment && d.Environment != model.EnvLab,
 			State:      hl.State, Since: hl.Since, Held: busy[d.ID] || s.held(d.ID),
-			PolicyDiffers: deviating[d.ID], Outdated: firmware.UpdateAvailable(latest, d.Identity),
+			PolicyDiffers: deviations[d.ID] > 0, Outdated: firmware.UpdateAvailable(latest, d.Identity),
 			LocationDiffers: s.differs(ctx, out[i].Location.Expect, d, list),
 			BackupFailed:    err == nil && s.backupFailed(ctx, d.ID, list),
 		}
@@ -172,4 +160,19 @@ func (s *fleetStatus) backupFailed(ctx context.Context, id model.DeviceID, list 
 		return false
 	}
 	return len(attempts) > backup.SettledAttempts(list, attempts)
+}
+
+// fleetStatus is the status service of the running app, made once; nil while a part it reads is missing.
+func (a *runtime) fleetStatus() *fleetStatus {
+	a.statusMu.Lock()
+	defer a.statusMu.Unlock()
+	if a.status == nil && a.tracker != nil && a.backups != nil {
+		a.status = &fleetStatus{store: a.svc.Store, health: a.tracker.All, held: a.deviceLocks().Held, backups: a.backups, now: time.Now, log: a.log}
+		if a.cache != nil {
+			if c, ok := a.cache.(firmware.CachedLister); ok {
+				a.status.releases = c.CachedReleases
+			}
+		}
+	}
+	return a.status
 }

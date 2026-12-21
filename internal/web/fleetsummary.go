@@ -167,7 +167,7 @@ func (h *handler) fleetFacts(ctx context.Context) fleetFacts {
 			return f
 		}
 		f.HasPolicy = true
-		f.Deviations = map[model.DeviceID]int{}
+		f.Deviations = Deviations(rep)
 		f.Rules = map[model.DeviceID]map[string]bool{}
 		f.Details = map[model.DeviceID][]string{}
 		unknown, known := 0, 0
@@ -182,7 +182,6 @@ func (h *handler) fleetFacts(ctx context.Context) fleetFacts {
 				continue // not readable is not a deviation (and not compliance either)
 			}
 			known++
-			f.Deviations[x.DeviceID]++
 			if f.Rules[x.DeviceID] == nil {
 				f.Rules[x.DeviceID] = map[string]bool{}
 			}

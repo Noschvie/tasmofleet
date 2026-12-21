@@ -1039,6 +1039,61 @@
       "description": "MQTT payloads over 256 KiB, and retained-cache entries evicted or refused (possible broker spam)."
     },
     {
+      "id": 32,
+      "type": "timeseries",
+      "title": "Fleet status (1 = holds now)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 56,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "tasmofleet_status{job=~\"$job\"}",
+          "legendFormat": "{{status}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none"
+            },
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      },
+      "description": "1 per online device; stale, offline and credential-rejecting devices read 0. Devices never observed since start have no series."
+    },
+    {
       "id": 22,
       "type": "row",
       "title": "Devices (only with METRICS_DEVICE_LABELS)",
@@ -1554,6 +1609,129 @@
         "overrides": []
       },
       "description": "UptimeSec from the last STATE or Status 11; a drop means a reboot."
+    },
+    {
+      "id": 33,
+      "type": "row",
+      "title": "Locations (only with METRICS_DEVICE_LABELS)",
+      "collapsed": false,
+      "gridPos": {
+        "x": 0,
+        "y": 105,
+        "w": 24,
+        "h": 1
+      },
+      "panels": []
+    },
+    {
+      "id": 34,
+      "type": "timeseries",
+      "title": "Critical locations (1 critical, 0 not)",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 0,
+        "y": 106,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "tasmofleet_location_status{job=~\"$job\",status=\"critical\"}",
+          "legendFormat": "{{location}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none"
+            },
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      },
+      "description": "1 per online device; stale, offline and credential-rejecting devices read 0. Devices never observed since start have no series."
+    },
+    {
+      "id": 35,
+      "type": "timeseries",
+      "title": "Production devices by location and status",
+      "datasource": {
+        "type": "prometheus",
+        "uid": "${datasource}"
+      },
+      "gridPos": {
+        "x": 12,
+        "y": 106,
+        "w": 12,
+        "h": 8
+      },
+      "targets": [
+        {
+          "expr": "tasmofleet_location_devices{job=~\"$job\"}",
+          "legendFormat": "{{location}} {{status}}",
+          "refId": "A",
+          "datasource": {
+            "type": "prometheus",
+            "uid": "${datasource}"
+          }
+        }
+      ],
+      "options": {
+        "legend": {
+          "displayMode": "table",
+          "placement": "right",
+          "calcs": [
+            "mean",
+            "max",
+            "lastNotNull"
+          ]
+        },
+        "tooltip": {
+          "mode": "multi",
+          "sort": "desc"
+        }
+      },
+      "fieldConfig": {
+        "defaults": {
+          "unit": "short",
+          "custom": {
+            "fillOpacity": 8,
+            "stacking": {
+              "mode": "none"
+            },
+            "lineWidth": 1
+          }
+        },
+        "overrides": []
+      },
+      "description": "1 per online device; stale, offline and credential-rejecting devices read 0. Devices never observed since start have no series."
     }
   ]
 }
