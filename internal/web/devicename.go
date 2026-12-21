@@ -109,9 +109,9 @@ func (h *handler) deviceNameAdopt(w http.ResponseWriter, r *http.Request) {
 		ctx := context.WithoutCancel(r.Context())
 		err := adopt(ctx)
 		if errors.Is(err, inventory.ErrConflict) {
-			// Mostly TasmoFleet's own background reading, saved in the same moment (#1766): with both names as the page
-			// showed them the answer still holds, so it goes on top of the new record, once.
-			if cur, gerr := h.d.Inventory.Get(ctx, d.ID); gerr == nil && cur.Name == d.Name && cur.DeviceName == seen {
+			// Mostly TasmoFleet's own background reading, saved in the same moment (#1766): with both names
+			// unchanged and no Keep from somebody else the answer still holds, so it goes on top of the new record, once.
+			if cur, gerr := h.d.Inventory.Get(ctx, d.ID); gerr == nil && cur.Name == d.Name && cur.DeviceName == seen && nameOffer(cur) != "" {
 				d = cur
 				err = adopt(ctx)
 			}

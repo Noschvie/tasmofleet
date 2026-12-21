@@ -220,7 +220,7 @@ func TestOperatorsCannotAnswerTheNameOffer(t *testing.T) {
 
 // Why (#125 review, #1766): "Use device name" must not undo an edit made between reading the device and the write. A
 // write that left both names alone (mostly TasmoFleet's own background reading, saved in the same moment) is kept and
-// the answer goes on top of it; a name changed meanwhile is another question, so nothing is written and the card says so.
+// the answer goes on top of it; a name changed or kept meanwhile is another question, so nothing is written and the card says so.
 func TestAdoptAndAConcurrentWrite(t *testing.T) {
 	for _, tc := range []struct {
 		name     string
@@ -228,8 +228,9 @@ func TestAdoptAndAConcurrentWrite(t *testing.T) {
 		wantName string
 		refused  bool
 	}{
-		{"a background reading", func(d *model.Device) { d.Identity.Version = "16.2.0" }, "Modbus Lüftung Test", false},
+		{"a background reading", func(d *model.Device) { d.RelayNames = []string{"Pump"} }, "Modbus Lüftung Test", false},
 		{"another field edited", func(d *model.Device) { d.Notes = "edited meanwhile" }, "Modbus Lüftung Test", false},
+		{"somebody else answered Keep", func(d *model.Device) { d.KeptDeviceName = d.DeviceName }, "Fan", true},
 		{"renamed by hand", func(d *model.Device) { d.Name = "Cellar" }, "Cellar", true},
 		{"renamed on the device", func(d *model.Device) { d.DeviceName = "Other" }, "Fan", true},
 	} {
