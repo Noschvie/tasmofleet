@@ -4,6 +4,25 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.62.0 "Lange Jaap" (2026-12-21)
+
+### Upgrade notes
+
+- **Every location gets an empty set of expected values.** Migration 0059 adds the column `expected` to `locations`; no other data is changed (#1342)
+
+### Added
+
+- **A location can say what its devices should have, and the device page shows what differs.** Devices, Locations, Edit: broker host, IP ranges, group topics, time zone, time servers, coordinates and firmware address, each optional. The device page compares them with what the device reported or its newest backup holds. Nothing is sent to a device. Where a location names its broker, this replaces "Differs from broker host". Edit also replaces Rename (#1342, thanks @Noschvie)
+- **A guide for devices on a second MQTT broker, linked from the MQTT settings.** [Devices on a second broker](https://github.com/hellwand/tasmofleet/blob/main/docs/mqtt-bridge.md) shows how to bridge a remote Mosquitto broker to the one TasmoFleet uses: the connection block, TLS, the rights of the bridge's login, how to check it and what does not work over a bridge (#1349)
+- **Failed backup attempts can be deleted, and a newer backup clears them from the list.** Device, Backups: a failed attempt has Delete in its menu and a checkbox for Delete selected (admins). A successful backup removes the failed attempts before it, and so does Prune now. The audit log keeps every failure (#1717, thanks @Noschvie)
+- **The device list can be grouped by location.** Devices, List: "Group by: Location" in the filter bar puts each location in its own block under a heading that counts its devices and the offline ones; a heading folds its block away. Offered when there is more than one location (#1732, thanks @Noschvie)
+
+### Fixed
+
+- **The result of a scheduled backup run no longer covers the next column in Activity.** The Result column of the Activity history is wide enough for "Completed with warnings". Scheduled backup runs also have an ID of their own there, for example RUN-0012 instead of "Run", and their page shows it (#1725, thanks @Noschvie)
+- **A power switch can no longer be pressed twice by accident while the device is still answering.** A live update of the device list or the device page no longer replaces a power switch whose toggle is still on its way: the fresh switch could be pressed again and turned the relay back (#1730)
+- **The device page no longer jumps while you read it.** When a device reported new values, its page scrolled by itself, by about 150 px on a phone, once it was scrolled past the header. A tap at that moment could hit another control (#1744)
+
 ## 0.61.0 "Fanad Head" (2026-12-20)
 
 ### Upgrade notes
