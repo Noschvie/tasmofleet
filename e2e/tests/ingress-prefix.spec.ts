@@ -212,6 +212,9 @@ test("a tab keeps its selection and shows no banner while the stream ends and re
         w.__log.push(`${Math.round(performance.now())} reload`);
       }
     }, true);
+    window.addEventListener("sse:device", (e) => {
+      if ((e.target as Element).id === "devtable") w.__log.push(`${Math.round(performance.now())} device`);
+    }, true);
     new MutationObserver(() => w.__states.push(document.documentElement.getAttribute("data-live") ?? "")).observe(document.documentElement, {
       attributes: true,
       attributeFilter: ["data-live"],
@@ -229,15 +232,21 @@ test("a tab keeps its selection and shows no banner while the stream ends and re
   await expect(bar).toContainText("2 devices selected");
   await expect(rows.nth(0).locator("input[name=id]")).toBeChecked();
   await expect(rows.nth(1).locator("input[name=id]")).toBeChecked();
-  const seen = await page.evaluate(() => {
-    const w = window as unknown as { __states: string[]; __log: string[] };
-    return { states: w.__states, log: w.__log };
-  });
+  const read = () =>
+    page.evaluate(() => {
+      const w = window as unknown as { __states: string[]; __log: string[] };
+      return { states: w.__states, log: w.__log, now: performance.now() };
+    });
+  const at = (l: string) => Number(l.split(" ")[0]);
+  const reopened = at((await read()).log.filter((l) => l.endsWith(" open"))[1]);
+  await expect.poll(async () => (await read()).now, { timeout: 10_000 }).toBeGreaterThan(reopened + 3000);
+  const seen = await read();
   expect(seen.states.filter((s) => s !== "live"), "the indicator never left live").toEqual([]);
   // the list reloads on every inventory event while the fleet settles (also on a direct tab); what the reconnect
-  // adds is the one reload of the resync right after the second open, never a train of them. Two are allowed: a device
-  // of the fleet may report a change of its own within the same three seconds
-  const reopened = Number(seen.log.filter((l) => l.endsWith(" open"))[1].split(" ")[0]);
-  const after = seen.log.filter((l) => l.endsWith(" reload") && Number(l.split(" ")[0]) >= reopened && Number(l.split(" ")[0]) < reopened + 3000);
-  expect(after.length, `reloads within 3 s of the reconnect: ${seen.log.join(" | ")}`).toBeLessThanOrEqual(2);
+  // adds is the one reload of the resync right after the second open, never a train of them. A device event that
+  // falls into the same three seconds (or up to its 500 ms delay and the request before them) accounts for one more
+  const within = (kind: string, before: number) => seen.log.filter((l) => l.endsWith(" " + kind) && at(l) >= reopened - before && at(l) < reopened + 3000).length;
+  const reloads = within("reload", 0);
+  expect(reloads, "the reconnect reloads the list").toBeGreaterThanOrEqual(1);
+  expect(reloads, `reloads within 3 s of the reconnect: ${seen.log.join(" | ")}`).toBeLessThanOrEqual(1 + within("device", 1000));
 });

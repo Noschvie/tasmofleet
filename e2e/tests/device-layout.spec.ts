@@ -307,6 +307,7 @@ for (const [path, width, height] of [
       return document.documentElement.scrollHeight - innerHeight - scrollY;
     });
     expect(left, "px between the window and the end of the page").toBeLessThanOrEqual(1);
+    await expect(page.locator(".devhd-stick")).toHaveAttribute("data-stuck", ""); // and it did not let go again
   });
 }
 

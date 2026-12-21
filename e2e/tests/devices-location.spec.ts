@@ -177,6 +177,24 @@ test("Group by location puts each location under a heading that folds it away", 
   await page.reload();
   await expect(table.locator("tr.grp .grp-btn").last()).toHaveAttribute("aria-expanded", "false");
   await expect(row(page, moved)).toBeHidden();
+  // The list's own live reload brings every block open and its headings disabled: both are put right in the swap's own
+  // task, before the settle, or the block flashes open and the heading loses the focus (#1759).
+  const swapped = await page.evaluate(
+    () =>
+      new Promise<{ rows: number; open: number; disabled: number }>((done) => {
+        document.addEventListener("htmx:afterSwap", function seen(e) {
+          if ((e.target as Element).id !== "devtable") return;
+          document.removeEventListener("htmx:afterSwap", seen);
+          const last = [...document.querySelectorAll("table[data-table=devices] .grp-btn")].at(-1)!.getAttribute("data-grp")!;
+          const rows = [...document.querySelectorAll<HTMLElement>(`[data-grp-row="${last}"]`)];
+          done({ rows: rows.length, open: rows.filter((r) => !r.hidden).length, disabled: document.querySelectorAll(".grp-btn:disabled").length });
+        });
+        // @ts-expect-error htmx is a page global
+        window.htmx.trigger("#devtable", "sse:resync");
+      }),
+  );
+  expect(swapped.rows, "the folded block has rows").toBeGreaterThan(0);
+  expect(swapped, "right after the swap of a live reload").toMatchObject({ open: 0, disabled: 0 });
   // A folded device is not selected: Select all leaves it out, and folding a block unticks what is in it, in the
   // table and in the phone cards, so a bulk action never reaches a device nobody sees.
   await table.locator("thead [data-select-all]").check();
