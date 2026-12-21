@@ -4,6 +4,26 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.63.0 "Neist Point" (2026-12-21)
+
+### Upgrade notes
+
+- The database gets a new table for the finished policy checks (migration 0060); existing data is not changed and there is nothing to do (#1715)
+
+### Added
+
+- **With more than one location, the dashboard shows the status of each.** A tile per location says OK, Warning, Critical or Unknown and counts why, and opens the device list of that location. Critical means that a production device has been offline for 5 minutes or longer; an update or a restore that TasmoFleet runs has 15 minutes. Warnings are values that differ from the location or the policy, a newer firmware release (not for devices excluded from updates), a failed backup, stale values and a refused login. Development and lab devices are counted but never change the status (#1343, thanks @Noschvie)
+- **The status of the fleet and of each location is on /metrics.** `tasmofleet_status` is the worst status of the locations. With "Device names in the metrics" on, `tasmofleet_location_status` and `tasmofleet_location_devices` say it per location, by the same rules as the dashboard ([docs/metrics.md](https://github.com/hellwand/tasmofleet/blob/main/docs/metrics.md)) (#1624, thanks @Noschvie)
+
+### Changed
+
+- **Run now and Check now on the Policy pages work in the background: the page answers at once, shows how far the check is, and Cancel ends it.** The check no longer depends on the browser: closing the tab or a reverse proxy's timeout does not cut it short, and a second click joins the check that is running. A finished check is listed in Activity with who started it, how long it took, how many devices were read or did not answer, and how many deviate (#1715, thanks @Noschvie)
+
+### Fixed
+
+- **Two relays of one device can be switched one right after the other; the answer for the first no longer frees the switch of the second too early.** The answer for one relay no longer replaces the switch of another relay whose command is still on its way, in the device list and on the device page. The switch was enabled too early, and pressing it again turned that relay back (#1749)
+- **Use device name is no longer refused because TasmoFleet saved a reading in the same moment.** The answer was "The device changed meanwhile" although nobody had edited the device. A name changed meanwhile is still refused, and no other edit is lost (#1766)
+
 ## 0.62.0 "Lange Jaap" (2026-12-21)
 
 ### Upgrade notes
