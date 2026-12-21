@@ -123,7 +123,7 @@ test("desktop: a devices-card value stays on one line", async ({ page }) => {
   await page.setViewportSize({ width: 1280, height: 900 });
   await page.goto(app.url + "/policy");
   await page.getByRole("button", { name: "Run now" }).click();
-  await page.waitForURL(/\?ok=/, { timeout: 60_000 }); // the check runs in the background: its result is this page
+  await page.waitForURL(/\?ok=checked/, { timeout: 60_000 }); // the check runs in the background: its result is this page
   await page.locator("td.p1 a").last().click(); // the e2e target rule (PowerOnState 2)
   const val = page.locator("#rule-devices td[data-label=Actual] .mono").first();
   await expect(val).toBeVisible({ timeout: 60_000 });

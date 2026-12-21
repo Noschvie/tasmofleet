@@ -466,7 +466,10 @@ type view struct {
 	Live     bool   // open the SSE stream (pages with live data; the status bar then shows its state)
 	EventSeq uint64 // events published before the page was built (Hub.Seq): the stream resyncs when more followed (#160)
 	Path     string // request path below the base path (crumbs)
-	Theme    string // the user's theme choice, "" = Auto
+	// Check is the on-demand policy check as it was before the page read any value: a check that ends while the page is
+	// built is still shown as running, and its next progress request brings the new values (#1715).
+	Check LiveCheck
+	Theme string // the user's theme choice, "" = Auto
 	// Crumbs is the end of the page's breadcrumb trail, below its group and sub-navigation entry: those two
 	// come from Nav (ui.ShellData.Trail), so a handler never types an area or tab label. Nil ends at the title.
 	Crumbs   []ui.Crumb
@@ -526,7 +529,7 @@ func (h *handler) view(r *http.Request, title, nav string, data any) view {
 	v := view{
 		Title: title, Nav: nav, Base: httpx.BasePath(r.Context()), CSRF: h.d.Guard.CSRFToken(r),
 		User: p, IsAdmin: p.Role >= model.RoleAdmin, RoleName: roleName(p.Role),
-		Flash: flashOf(r.URL.Query()), Data: data, Path: r.URL.Path, Simple: h.simpleMode(r),
+		Flash: flashOf(r.URL.Query()), Data: data, Path: r.URL.Path, Simple: h.simpleMode(r), Check: h.liveStatus(),
 	}
 	if p.Method != auth.ModeLocal {
 		// A name an SSO or proxy user chose replaces the one the identity provider sends in the header

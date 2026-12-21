@@ -105,9 +105,9 @@ func (j *policyCheckJob) run(ctx context.Context, devs []model.Device) {
 	rec := j.st.PolicyCheck
 	rec.FinishedAt = j.rep.clock()
 	switch {
-	case j.cancelled:
+	case j.cancelled && rec.Read < rec.Devices: // a Cancel after the last device ended nothing
 		rec.Result = model.PolicyCheckCancelled
-	case ctx.Err() != nil:
+	case ctx.Err() != nil && rec.Read < rec.Devices:
 		rec.Result = model.PolicyCheckCutShort
 	default:
 		rec.Result = model.PolicyCheckCompleted
@@ -119,7 +119,9 @@ func (j *policyCheckJob) run(ctx context.Context, devs []model.Device) {
 	} else {
 		rec.Deviating = policy.FleetTally(rep.Rules, rep.Devices, rep.Outcomes).Deviating
 	}
-	if id, err := j.store.SavePolicyCheck(sctx, rec); err != nil {
+	wctx, stop := context.WithTimeout(context.WithoutCancel(ctx), 10*time.Second) // its own time: slow judging must not lose the row
+	defer stop()
+	if id, err := j.store.SavePolicyCheck(wctx, rec); err != nil {
 		j.rep.warn("policy check: storing the check", err)
 	} else {
 		rec.ID = id

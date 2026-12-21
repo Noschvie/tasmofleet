@@ -2629,8 +2629,9 @@ request starts it and redirects at once, and the reads belong to TasmoFleet, so 
 cut it short. A second start while one runs joins it. While it runs, the summary line of Rules and Deviating devices and a
 line on the rule page say who started it, when, and "3 of 24 devices" (`GET /policy/live`, asked every two seconds), with
 Cancel (`POST /policy/live/cancel`, operators too, audited as `policy.live.cancel`) in the place of Run now. Cancel gives
-up the reads under way, asks no further device and keeps what was read. At the end a tab loads its result (`?ok=checked`,
-`checkcancelled`, `checkfailed`); the rule page can hold unsaved edits, so it is not loaded again: its line says how the
+up the reads under way, asks no further device and keeps what was read. At the end a tab loads its result with its filter kept (`?ok=checked`,
+`checkcancelled`, `checkfailed`, or `checkcut` after a restart of TasmoFleet); a check that ended before its page was built (`?ok=checking`) leads there at
+once. The rule page can hold unsaved edits, so it is not loaded again: its line says how the
 check ended and the event `policy-checked` has the tiles and the devices card drawn again (the editor's preview, for the
 draft in the form). A finished check is a row of Activity (`CHK-0007`, table `policy_checks`): who, when, how long, devices
 read, not answering, and deviating in the fleet afterwards. It lists no devices, so the history of one device has no such row.

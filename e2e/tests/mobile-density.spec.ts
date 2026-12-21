@@ -646,7 +646,7 @@ test("phone: the rule page's device names wrap instead of being clipped", async 
   await page.setExtraHTTPHeaders(admin);
   await page.goto(app.url + "/policy");
   await page.getByRole("button", { name: "Run now" }).click();
-  await page.waitForURL(/\?ok=/, { timeout: 60_000 }); // the check runs in the background: its result is this page
+  await page.waitForURL(/\?ok=checked/, { timeout: 60_000 }); // the check runs in the background: its result is this page
   const links = await page.locator("td.p1 a").evaluateAll((as) => as.map((a) => (a as HTMLAnchorElement).href));
   let rows = 0;
   for (const [i, href] of links.entries()) {

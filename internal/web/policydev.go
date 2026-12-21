@@ -76,6 +76,9 @@ type devView struct {
 func (h *handler) devRender(w http.ResponseWriter, r *http.Request, status int) {
 	ctx := r.Context()
 	v := h.view(r, "Policy", "policy", nil)
+	if checkOver(w, r, policyDevPath, v.Check) {
+		return
+	}
 	rep, repErr := h.d.Policy.Report(ctx)
 
 	st, err := h.d.PolicyRules.State(ctx)

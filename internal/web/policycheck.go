@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"strings"
 	"time"
 
 	"github.com/a-h/templ"
@@ -92,7 +93,7 @@ func (h *handler) liveCheck(w http.ResponseWriter, r *http.Request) {
 		http.Error(w, "bad request", http.StatusBadRequest)
 		return
 	}
-	res := ""
+	res := "?ok=" + checkingWord
 	switch st, err := h.d.PolicyCheck.Start(r.Context(), actor(r)); {
 	case err != nil:
 		h.log.WarnContext(r.Context(), "policy live check failed", "err", err)
@@ -105,7 +106,21 @@ func (h *handler) liveCheck(w http.ResponseWriter, r *http.Request) {
 	redirect(w, r, page+res)
 }
 
+// checkingWord is ok= on the way from the start of a check to its page.
+const checkingWord = "checking"
+
+// checkOver leads from the start of a check to its result when the check ended before its page was built (a small
+// fleet answers in no time): without it the page would say nothing at all. st is the state the page would show.
+func checkOver(w http.ResponseWriter, r *http.Request, page string, st LiveCheck) bool {
+	if r.Method != http.MethodGet || r.URL.Query().Get("ok") != checkingWord || st.Running {
+		return false
+	}
+	redirect(w, r, page+"?ok="+liveResult(st))
+	return true
+}
+
 // liveCancel is POST /policy/live/cancel. A check that ended in the meantime is no error: the page shows its result.
+// The rule page asks by htmx and gets the answer of its progress, because leaving it would drop unsaved edits.
 func (h *handler) liveCancel(w http.ResponseWriter, r *http.Request) {
 	f, ok := strictForm(w, r, []string{"csrf", "rule", "back"}, nil)
 	if !ok {
@@ -118,6 +133,10 @@ func (h *handler) liveCancel(w http.ResponseWriter, r *http.Request) {
 	}
 	h.d.PolicyCheck.Cancel(r.Context(), actor(r))
 	st := h.liveStatus()
+	if id := f.Get("rule"); id != "" && r.Header.Get("HX-Request") != "" {
+		h.ruleProgress(w, r, id, st)
+		return
+	}
 	if st.Running { // a device still holds it up: the page shows it until it ends
 		redirect(w, r, page)
 		return
@@ -130,11 +149,13 @@ func liveResult(c LiveCheck) string {
 	switch c.Result {
 	case model.PolicyCheckCancelled:
 		return "checkcancelled"
-	case model.PolicyCheckFailed, model.PolicyCheckCutShort:
+	case model.PolicyCheckFailed:
 		return "checkfailed"
 	case model.PolicyCheckCompleted:
+		return "checked"
+	case model.PolicyCheckCutShort:
 	}
-	return "checked"
+	return "checkcut" // also without any result: TasmoFleet was restarted while the page was waiting for one
 }
 
 // liveFlash says in words what ok= means on the policy pages and the rule page; "" for a word of something else.
@@ -144,6 +165,8 @@ func liveFlash(ok string) string {
 		return "Live check finished"
 	case "checkcancelled":
 		return "Live check cancelled · values read until then are kept"
+	case "checkcut":
+		return "TasmoFleet was restarted during the live check, start it again"
 	case "throttled":
 		return "Live check rate-limited, try again in a moment"
 	case "checkfailed":
@@ -173,23 +196,39 @@ func (h *handler) liveProgress(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	st := h.liveStatus()
-	switch {
-	case st.Running:
-		h.component(w, r, http.StatusOK, liveProg(liveProgressText(st)))
-	case q.Get("rule") == "":
-		redirect(w, r, page+"?ok="+liveResult(st))
-	default:
-		rep, err := h.d.Policy.Report(r.Context())
-		if err != nil {
-			h.fail(w, r, err)
-			return
-		}
-		setHXTrigger(w, map[string]string{"policy-checked": ""})
-		w.Header().Set("HX-Retarget", "#rule-check")
-		w.Header().Set("HX-Reswap", "innerHTML")
-		word := liveResult(st)
-		h.component(w, r, http.StatusOK, ruleCheck(ruleCheckView{Done: liveFlash(word), Until: heldUntil(st.Held, rep, q.Get("rule"), h.d.Clock.Now()), Now: h.d.Clock.Now()}))
+	if id := q.Get("rule"); id != "" {
+		h.ruleProgress(w, r, id, st)
+		return
 	}
+	if st.Running {
+		h.component(w, r, http.StatusOK, liveProg(liveProgressText(st)))
+		return
+	}
+	// the tab comes back as it was, with its filter
+	keep := url.Values{}
+	if cur, err := url.Parse(r.Header.Get("HX-Current-URL")); err == nil && strings.HasSuffix(cur.Path, page) {
+		keep = cur.Query()
+	}
+	keep.Set("ok", liveResult(st))
+	redirect(w, r, page+"?"+keep.Encode())
+}
+
+// ruleProgress answers the rule page: the progress, or the end of the check and the event that has the numbers drawn.
+func (h *handler) ruleProgress(w http.ResponseWriter, r *http.Request, id string, st LiveCheck) {
+	if st.Running {
+		h.component(w, r, http.StatusOK, liveProg(liveProgressText(st)))
+		return
+	}
+	rep, err := h.d.Policy.Report(r.Context())
+	if err != nil {
+		h.fail(w, r, err)
+		return
+	}
+	setHXTrigger(w, map[string]string{"policy-checked": ""})
+	w.Header().Set("HX-Retarget", "#rule-check")
+	w.Header().Set("HX-Reswap", "innerHTML")
+	now := h.d.Clock.Now()
+	h.component(w, r, http.StatusOK, ruleCheck(ruleCheckView{Done: liveFlash(liveResult(st)), Until: heldUntil(st.Held, rep, id, now), Now: now}))
 }
 
 // liveProgressText is how far the check is: "3 of 24 devices".
@@ -205,13 +244,20 @@ type liveRun struct {
 }
 
 // liveRun is the running check for the page key=val names; nil when none runs.
-func (h *handler) liveRun(base, key, val string) *liveRun {
-	st := h.liveStatus()
+func (h *handler) liveRun(st LiveCheck, base, key, val string) *liveRun {
 	if !st.Running {
 		return nil
 	}
 	return &liveRun{By: h.pr.Text(st.Actor), Progress: liveProgressText(st), Started: st.StartedAt, FieldKey: key, FieldVal: val,
 		Poll: base + policyPath + "/live?" + url.Values{key: {val}}.Encode()}
+}
+
+// liveCancelAttrs have the rule page cancel without leaving it: it may hold unsaved edits.
+func liveCancelAttrs(base string, c liveRun) templ.Attributes {
+	if c.FieldKey != "rule" {
+		return nil
+	}
+	return templ.Attributes{"hx-post": base + policyPath + "/live/cancel", "hx-target": "#live-prog", "hx-swap": "innerHTML"}
 }
 
 // ruleCheckView is the check on the rule page: running, or just ended with the cooldown's note.
@@ -230,7 +276,18 @@ func ruleLiveAttrs(p rulePageView) templ.Attributes {
 	if p.Editor != nil {
 		return nil
 	}
-	return templ.Attributes{"hx-get": p.Base + rulesPath + "/" + p.ID, "hx-trigger": "policy-checked from:body", "hx-select": ".devlive", "hx-swap": "outerHTML"}
+	q := url.Values{}
+	if p.Show != "" {
+		q.Set("show", p.Show)
+	}
+	if p.All {
+		q.Set("all", "1")
+	}
+	at := p.Base + rulesPath + "/" + p.ID
+	if len(q) > 0 {
+		at += "?" + q.Encode()
+	}
+	return templ.Attributes{"hx-get": at, "hx-trigger": "policy-checked from:body", "hx-select": ".devlive", "hx-swap": "outerHTML"}
 }
 
 // heldUntil is the time the last of the devices the rule judges, and the cooldown held back, can be read again; zero

@@ -178,6 +178,9 @@ func (p policyView) tableCols(data ...ui.TableCol) []ui.TableCol {
 // policyRender writes the overview.
 func (h *handler) policyRender(w http.ResponseWriter, r *http.Request, status int, o policyOpts) {
 	v := h.view(r, "Policy", "policy", nil)
+	if checkOver(w, r, policyPath, v.Check) {
+		return
+	}
 	p, err := h.policyData(r, v, o)
 	if err != nil {
 		h.fail(w, r, err)

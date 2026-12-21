@@ -93,3 +93,16 @@ test("the end of a check updates the rule page without losing an unsaved edit", 
   await expect(page.locator("[data-tile='deviate'] .itile-v")).not.toHaveText("0");
   await expect(note).toHaveValue("half a sentence");
 });
+
+// Why: Cancel left the page, so ending a check threw the edit away or the browser asked whether to.
+test("Cancel on the rule page keeps an unsaved edit", async ({ page }) => {
+  await page.goto(app.url + "/policy/rules/r1");
+  await page.getByRole("button", { name: "Check now" }).click();
+  const check = page.locator("#rule-check");
+  await expect(check).toContainText("Live check running", { timeout: 5_000 });
+  const note = page.locator("#rule-form textarea[name=note]");
+  await note.fill("half a sentence");
+  await check.getByRole("button", { name: "Cancel" }).click();
+  await expect(check).toContainText("Live check cancelled", { timeout: 10_000 });
+  await expect(note).toHaveValue("half a sentence");
+});

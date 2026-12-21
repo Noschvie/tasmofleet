@@ -355,6 +355,8 @@ type rulePageView struct {
 	Editor     *ruleEditor
 	KV         []ui.KVRow
 	Devices    ruleDevicesView
+	Show       string        // the devices card shows only these, ?show=
+	All        bool          // and all of them, ?all=1
 	Unsaved    bool          // the page shows a refused or stale save: what is in the form is not stored (#1140)
 	Delete     confirmWords  // what the delete dialog says
 	History    []ruleHistRow // the versions that touched this rule, newest first
@@ -389,6 +391,10 @@ func ruleFlash(ok string) string {
 func (h *handler) rulePageRender(w http.ResponseWriter, r *http.Request, status int, o ruleOpts) {
 	if o.ID == "new" && o.Draft == nil && o.Spec == nil {
 		h.ruleNewRender(w, r, status, newRuleOpts{Banner: o.Banner})
+		return
+	}
+	check := h.liveStatus() // before any value is read, see view.Check
+	if o.ID != "new" && checkOver(w, r, rulesPath+"/"+o.ID, check) {
 		return
 	}
 	src, err := h.ruleList(r)
@@ -445,16 +451,16 @@ func (h *handler) rulePageRender(w http.ResponseWriter, r *http.Request, status 
 		Name: name, Required: spec.Severity != policy.SeverityInfo, Disabled: spec.Disabled,
 		Version: src.Version, Origin: o.Origin, Source: o.Source,
 		Banner: o.Banner, BannerTone: ui.ToneDanger,
-		Tiles: ruleTiles(stat, spec),
+		Tiles: ruleTiles(stat, spec), Show: show, All: all,
 	}
 	if strings.HasPrefix(o.Banner, "Nothing changed") {
 		p.BannerTone = ui.ToneAccent
 	}
 	if !draft {
-		p.Check = ruleCheckView{Base: v.Base, CSRF: v.CSRF, Run: h.liveRun(v.Base, "rule", o.ID), Now: h.d.Clock.Now()}
+		p.Check = ruleCheckView{Base: v.Base, CSRF: v.CSRF, Run: h.liveRun(check, v.Base, "rule", o.ID), Now: h.d.Clock.Now()}
 		if ok == "checked" {
 			if rep, err := h.d.Policy.Report(r.Context()); err == nil { // a failed report only leaves the note out
-				p.Check.Until = heldUntil(h.liveStatus().Held, rep, o.ID, p.Check.Now)
+				p.Check.Until = heldUntil(check.Held, rep, o.ID, p.Check.Now)
 			}
 		}
 	}

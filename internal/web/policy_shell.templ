@@ -107,7 +107,7 @@ templ liveProg(text string) {
 }
 
 templ liveCancelForm(base, csrf string, c liveRun) {
-	<form method="post" action={ templ.SafeURL(base + policyPath + "/live/cancel") } class="pol-inline">
+	<form method="post" action={ templ.SafeURL(base + policyPath + "/live/cancel") } class="pol-inline" { liveCancelAttrs(base, c)... }>
 		<input type="hidden" name="csrf" value={ csrf }/>
 		<input type="hidden" name={ c.FieldKey } value={ c.FieldVal }/>
 		@ui.Button(ui.Btn{Label: "Cancel", Small: true, Type: "submit"})

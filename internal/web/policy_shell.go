@@ -89,13 +89,13 @@ func (h *handler) policyHead(v view, rep PolicyReport, repErr error, back, ok st
 	}
 	p.Line = h.liveLine(rep, repErr, v.IsAdmin)
 	if p.Line.State != "failed" {
-		if p.Run = h.liveRun(v.Base, "back", back); p.Run != nil {
+		if p.Run = h.liveRun(v.Check, v.Base, "back", back); p.Run != nil {
 			p.Line.State, p.Line.Value, p.Line.Tone = "running", "Checking", ui.ToneAccent
 		}
 	}
 	if repErr == nil && ok == "checked" {
 		p.Now = h.d.Clock.Now()
-		p.Cooldown = cooldownHolds(rep, h.liveStatus().Held, p.Now)
+		p.Cooldown = cooldownHolds(rep, v.Check.Held, p.Now)
 		if len(p.Cooldown) > cooldownNamed {
 			p.CooldownMore = len(p.Cooldown) - cooldownNamed
 			p.Cooldown = p.Cooldown[:cooldownNamed]

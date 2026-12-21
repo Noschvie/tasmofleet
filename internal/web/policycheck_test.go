@@ -66,8 +66,8 @@ func TestRunNowAnswersAtOnceAndReturnsToItsPage(t *testing.T) {
 		res   string
 		flash string
 	}{
-		{"started", LiveStarted, nil, "", ""},
-		{"joined", LiveJoined, nil, "", ""},
+		{"started", LiveStarted, nil, "?ok=checking", ""},
+		{"joined", LiveJoined, nil, "?ok=checking", ""},
 		{"rate limited", LiveThrottled, nil, "?ok=throttled", "Live check rate-limited, try again in a moment"},
 		{"nothing to read", LiveNothing, nil, "?ok=checked", "Live check finished"},
 		{"failed", "", errors.New("no database"), "?ok=checkfailed", "The live check could not run"},
@@ -135,12 +135,18 @@ func TestLiveProgressLeadsToTheResult(t *testing.T) {
 
 	fc.st.Running = false
 	for res, word := range map[model.PolicyCheckResult]string{model.PolicyCheckCompleted: "checked", model.PolicyCheckCancelled: "checkcancelled",
-		model.PolicyCheckFailed: "checkfailed", model.PolicyCheckCutShort: "checkfailed"} {
+		model.PolicyCheckFailed: "checkfailed", model.PolicyCheckCutShort: "checkcut", "": "checkcut"} { // "": a restart forgot the check the page waits for
 		fc.st.Result = res
 		r, _ = e.do(t, "GET", "/policy/live?back=deviations", "operator", nil, hx...)
 		if got := r.Header.Get("HX-Redirect"); got != "/tf/policy/deviations?ok="+word {
 			t.Errorf("%s: %q", res, got)
 		}
+	}
+	fc.st.Result = model.PolicyCheckCompleted
+	// Why: the check of one person reloads the tab of another, who may have filtered it.
+	r, _ = e.do(t, "GET", "/policy/live?back=deviations", "operator", nil, append(hx, "HX-Current-URL", "http://tf.test/tf/policy/deviations?ok=checking&q=attic&show=required")...)
+	if got := r.Header.Get("HX-Redirect"); got != "/tf/policy/deviations?ok=checked&q=attic&show=required" {
+		t.Errorf("the filter is lost: %q", got)
 	}
 
 	fc.st.Result = model.PolicyCheckCompleted
@@ -174,6 +180,66 @@ func TestCancelLiveCheckComesBackWithTheResult(t *testing.T) {
 		if r.StatusCode != 303 || r.Header.Get("Location") != c.loc || len(fc.cancels) != 1 {
 			t.Errorf("%q: %d %q, %d cancels", c.ends, r.StatusCode, r.Header.Get("Location"), len(fc.cancels))
 		}
+	}
+}
+
+// Why (#1715): a small fleet answers before the page after Run now is built. The page must then lead to the result: an
+// idle page looks as if the button did nothing.
+func TestCheckThatEndedBeforeItsPageShowsTheResult(t *testing.T) {
+	fc := &fakeCheck{st: LiveCheck{PolicyCheck: model.PolicyCheck{Result: model.PolicyCheckCompleted}}}
+	e, _, id := liveCheckEnv(t, fc)
+	for _, p := range []string{"/policy", "/policy/deviations", "/policy/rules/" + id} {
+		if r, _ := e.do(t, "GET", p+"?ok=checking", "operator", nil); r.StatusCode != 303 || r.Header.Get("Location") != "/tf"+p+"?ok=checked" {
+			t.Errorf("%s: %d %q", p, r.StatusCode, r.Header.Get("Location"))
+		}
+	}
+	fc.st.Running = true
+	if r, body := e.do(t, "GET", "/policy?ok=checking", "operator", nil); r.StatusCode != 200 || !strings.Contains(body, "Checking") {
+		t.Errorf("a running check: %d", r.StatusCode)
+	}
+}
+
+// endingPolicy is a policy whose check ends while a page reads its report.
+type endingPolicy struct {
+	*rulePolicy
+	fc *fakeCheck
+}
+
+func (p endingPolicy) Report(ctx context.Context) (PolicyReport, error) {
+	rep, err := p.rulePolicy.Report(ctx)
+	p.fc.st.Running, p.fc.st.Result = false, model.PolicyCheckCompleted
+	return rep, err
+}
+
+// Why (#1715): the values of a page are read before the check ends, so a page that says "idle" then would keep the old
+// numbers for ever. It shows the check as running, and its next progress request brings the result.
+func TestCheckThatEndsWhileThePageIsBuiltStillLeadsToTheResult(t *testing.T) {
+	for _, p := range []string{"/policy", "/policy/deviations", "/policy/rules/"} {
+		fc := runningCheck()
+		rp := defaultRP()
+		e, mem, _ := rulesEnvDeps(t, func(d *Deps) { d.Policy, d.PolicyCheck = endingPolicy{rp, fc}, fc })
+		id := ruleSeed(t, e, mem, nil)
+		rp.repRules = []policy.Rule{{ID: id, Command: "SaveData", Want: "0"}}
+		if strings.HasSuffix(p, "/") {
+			p += id
+		}
+		if _, body := e.do(t, "GET", p, "operator", nil); !strings.Contains(body, `hx-get="/tf/policy/live?`) {
+			t.Errorf("%s does not ask for the end of the check", p)
+		}
+	}
+}
+
+// Why (#1715): the rule page may hold unsaved edits. Its Cancel is answered in place, never with another page.
+func TestCancelOnTheRulePageStaysThere(t *testing.T) {
+	fc := runningCheck()
+	fc.ends = model.PolicyCheckCancelled
+	e, _, id := liveCheckEnv(t, fc)
+	if _, body := e.do(t, "GET", "/policy/rules/"+id, "admin", nil); !strings.Contains(body, `hx-post="/tf/policy/live/cancel"`) {
+		t.Error("Cancel leaves the rule page")
+	}
+	r, body := e.do(t, "POST", "/policy/live/cancel", "admin", url.Values{"csrf": {"tok"}, "rule": {id}}, "HX-Request", "true")
+	if r.StatusCode != 200 || r.Header.Get("HX-Redirect") != "" || r.Header.Get("HX-Retarget") != "#rule-check" || !strings.Contains(body, "Live check cancelled") {
+		t.Errorf("%d %v\n%s", r.StatusCode, r.Header, body)
 	}
 }
 
