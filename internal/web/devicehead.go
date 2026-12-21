@@ -1,7 +1,6 @@
 package web
 
 import (
-	"cmp"
 	"context"
 	"net/http"
 	"net/netip"
@@ -152,7 +151,7 @@ func (t deviceTabs) headTabs() []ui.Tab {
 	p := func(rest string) string { return t.Base + devPath(t.ID, rest) }
 	tabs := []ui.Tab{{Label: "Overview", Href: p(""), Current: t.Active == "overview"}}
 	if t.Settings {
-		tabs = append(tabs, ui.Tab{Label: "Settings", Href: p("/settings"), Current: t.Active == "settings", Reason: cmp.Or(t.SettingsWhy, t.limitedWhy())})
+		tabs = append(tabs, ui.Tab{Label: "Settings", Href: p("/settings"), Current: t.Active == "settings", Reason: t.settingsTabWhy()})
 	}
 	if t.Console {
 		tabs = append(tabs, ui.Tab{Label: "Console", Href: p("/console"), Current: t.Active == "console", Reason: t.ConsoleWhy})
@@ -197,6 +196,20 @@ func (t deviceTabs) limitedBadge() string {
 		return limitedBadgeMinimal
 	}
 	return ""
+}
+
+// settingsOffline says that the device is offline and no path is left to read or change its settings.
+func (t deviceTabs) settingsOffline() bool {
+	return t.offline() && t.Reason == reasonOffline && t.SettingsWhy != ""
+}
+
+// settingsTabWhy is why the Settings tab cannot be opened. An offline device and one on limited firmware show their last
+// known settings there (#1201, #1614).
+func (t deviceTabs) settingsTabWhy() string {
+	if t.settingsOffline() {
+		return ""
+	}
+	return t.SettingsWhy
 }
 
 // offline says whether the header shows the offline banner.

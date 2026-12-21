@@ -333,11 +333,11 @@ data directory (TasmoAdmin lesson A4).
   read from the normal firmware). The Overview has a banner: a restart from TasmoFleet (Restart 1) starts safeboot again, Restart in the
   device's own web UI switches back to the normal firmware if it is intact, otherwise a firmware upload or an update brings it back (#1613); minimal is the first step of a two-step update that brings the normal firmware back. Neither says the relays
   are inactive (they keep their PowerOnState), but the relay switches are disabled because this firmware takes no switch
-  command from TasmoFleet. The Policy tile says why no rule was read. Back up, Settings and Changes are disabled with
+  command from TasmoFleet. The Policy tile says why no rule was read. Back up and Changes are disabled with
   "Not available while the device runs safeboot firmware" (or "minimal"); Restart, the Console (which says that safeboot
   knows only a few commands), Backups and Replace device stay: Replace never contacts the old device and uses its newest
-  backup. A greyed tab is only a hint: the Settings page, its live form and its save refuse with 409 before any read or
-  write, and the Changes comparison refuses in the backup service. A reason that is already there (offline, held, never
+  backup. The Settings tab shows the last known settings, read-only (#1614, section 13). A greyed tab is only a hint: the live form of the
+  Settings tab and its save refuse with 409 before any read or write, and the Changes comparison refuses in the backup service. A reason that is already there (offline, held, never
   answered, API off) names the real cause and wins.
 - **Minimal detection rule** (#686): a device runs minimal (or ESP32 safeboot) only if
   `Status 2` answers `{"Command":"Unknown"}` **and** one of these names the image, in this order:
@@ -2451,6 +2451,12 @@ with one notification. The skip is the snapshot failure event `snapshot.failed` 
   policy page's value of it is not refreshed by the read-back: over MQTT the device's own reply to the
   write (`{"MqttUser":…}`, which the live listener stores) updates it; over HTTP the page keeps the value it last
   read until the next read of the device.
+- **Last known settings** (#1201, #1614): the Settings tab of a device that is offline with no path left, or that runs safeboot or
+  minimal firmware, shows its last known settings read-only, in the cards and words of the form, and asks the device nothing. They come from
+  the newest decoded backup (one an older decoder made is passed over, as for the policy); without one, from the last read of
+  this run and what the device reported about itself, and the page says that this is only a part. The line above names the backup, its time
+  and its age. Beside the form's fields it shows the MQTT client, whether MQTT is encrypted, the group topics, the Wi-Fi networks and a fixed
+  address; a password is only "Set" or "Not set". A device an operation holds, or one that never answered, keeps its disabled tab.
 - **Last known values** (#599): the Settings tab and the Devices GPIO templates tab draw what was read before at
   once, with its age ("Read 3m ago"), and read the device in the background when they open; the page never
   waits for the device. The values live in memory only (no table, no migration): after a restart the first open

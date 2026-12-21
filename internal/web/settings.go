@@ -82,6 +82,8 @@ type settingsPage struct {
 	// Age is set when the values come from memory (#599): when they were read, whether a refresh is
 	// under way, or why the last refresh failed.
 	Age *settingsAge
+	// Known replaces the form of a device that cannot be asked now (#1201, #1614): read-only.
+	Known *lastKnown
 }
 
 // RefreshFailure is the outcome of the last background refresh of a device's data when it failed (#818): when, why (a
@@ -408,7 +410,8 @@ func (h *handler) settingsTabPage(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
-	if h.refuseLimited(w, r, d, "Settings not available", "Nothing was read.") {
+	if why := h.settingsReadOnly(r, d); why != "" {
+		h.renderSettings(w, r, http.StatusOK, settingsPage{Device: d, Known: h.lastKnownOf(r.Context(), d, why)})
 		return
 	}
 	snap, known := h.d.Settings.Last(d.ID)
@@ -420,6 +423,18 @@ func (h *handler) settingsTabPage(w http.ResponseWriter, r *http.Request) {
 	p := settingsPage{Device: d, Groups: buildGroups(snap.Values, snap.Values, nil, h.relaysOf(d))}
 	p.Age = &settingsAge{readAge: newReadAge(h.d.Clock.Now(), snap.At), Refreshing: true, RefreshHref: v.Base + devPath(d.ID, "/settings/form"), Background: h.backgroundFailOf(d.ID, snap.At)}
 	h.renderSettings(w, r, http.StatusOK, p)
+}
+
+// settingsReadOnly is why the tab shows the last known settings instead of the form, "" when the device can be asked. A
+// device an operation holds is silent on purpose and one that never answered has no settings: both keep their own page.
+func (h *handler) settingsReadOnly(r *http.Request, d model.Device) string {
+	if t := h.tabsOf(r, h.view(r, "", "", nil), d, "settings"); t.settingsOffline() {
+		return "The device is offline; its settings can be changed when it is back."
+	}
+	if v := h.limitedOf(d); v != "" {
+		return msgSettingsLastKnownLimited(v)
+	}
+	return ""
 }
 
 // settingsForm is GET /devices/{id}/settings/form: the body of the tab, read from the device.

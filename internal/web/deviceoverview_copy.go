@@ -59,6 +59,11 @@ func msgSettingsLimited(variant, nothing string) string {
 	return fmt.Sprintf("The device runs %s, which cannot read or change settings. %s Its settings can be changed once the normal firmware is back.", limitedName(variant), nothing)
 }
 
+// msgSettingsLastKnownLimited is why the last known settings of a device on limited firmware are read-only (#1614).
+func msgSettingsLastKnownLimited(variant string) string {
+	return fmt.Sprintf("The device runs %s, which cannot read or change settings. Its settings can be changed once the normal firmware is back.", limitedName(variant))
+}
+
 // limitedBannerTitle and limitedBannerText are the overview's banner of a device on limited firmware. A restart from
 // TasmoFleet (Restart 1) changes no partition, so safeboot starts again; Restart in the device's own web UI switches back to
 // the normal firmware if it is intact (an invalid image is refused and safeboot starts again), and a firmware upload or an

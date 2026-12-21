@@ -106,7 +106,10 @@ func TestADeviceOnLimitedFirmwareIsSaidAndWhatCannotWorkThereIsGreyed(t *testing
 				if line := elementText(page, "devhd-why", "</p>"); !strings.Contains(line, "Back up: "+why) {
 					t.Errorf("the reason line of Back up is %q, want it to say %q", line, why)
 				}
-				for _, tab := range []string{"Settings", "Changes"} {
+				if tag, link := tabOf(t, page, "Settings"); !link { // its last known settings are there (#1614)
+					t.Errorf("Settings is not a link: %s", tag)
+				}
+				for _, tab := range []string{"Changes"} {
 					tag, link := tabOf(t, page, tab)
 					if link || !strings.Contains(tag, `aria-disabled="true"`) || !strings.Contains(tag, `title="`+why+`"`) {
 						t.Errorf("tab %q is not disabled with the reason %q: %s", tab, why, tag)
@@ -183,8 +186,8 @@ func TestTheMarksFollowWhatTheDeviceRunsNowAndComeBack(t *testing.T) {
 	running.Store("safeboot")
 	e.health[1] = model.Health{DeviceID: 1, State: model.HealthOffline, LastSeen: time.Now().Add(-time.Hour), Since: time.Now().Add(-time.Hour)}
 	_, page = e.do(t, "GET", "/devices/1", "admin", nil)
-	if tag, _ := tabOf(t, page, "Settings"); !strings.Contains(tag, `title="`+reasonOffline+`"`) {
-		t.Errorf("an offline device's Settings tab names the offline reason: %s", tag)
+	if _, known := e.do(t, "GET", "/devices/1/settings", "admin", nil); !strings.Contains(visibleText(known), "The device is offline; its settings can be changed when it is back.") {
+		t.Errorf("an offline device's settings page names another reason than offline:\n%s", visibleText(known))
 	}
 	if strings.Contains(sliceBetween(page, `id="devhd-slot"`, "</div>"), "safeboot") {
 		t.Error("the offline banner was replaced by the firmware reason")
@@ -207,7 +210,6 @@ func TestSettingsOfADeviceOnLimitedFirmwareAreNeitherReadNorWritten(t *testing.T
 			e, fs, _ := safebootEnv(t, variant)
 			form := url.Values{"csrf": {"tok"}, "TelePeriod": {"60"}, "orig.TelePeriod": {"300"}}
 			for _, c := range []struct{ name, method, path, nothing string }{
-				{"tab with a remembered reading", "GET", "/devices/1/settings", "Nothing was read."},
 				{"live form", "GET", "/devices/1/settings/form", "Nothing was read."},
 				{"save", "POST", "/devices/1/settings", "Nothing was written."},
 			} {
@@ -237,12 +239,15 @@ func TestSettingsOfADeviceOnLimitedFirmwareAreNeitherReadNorWritten(t *testing.T
 					t.Errorf("%s: no link back to the device:\n%s", c.name, body)
 				}
 			}
-			// no remembered reading: the loading state would fetch the form at once
-			fs.mu.Lock()
-			fs.last = nil
-			fs.mu.Unlock()
-			if resp, body := e.do(t, "GET", "/devices/1/settings", "admin", nil); resp.StatusCode != 409 || strings.Contains(body, "settings/form") {
-				t.Errorf("tab without a reading: %d, fetches the form: %v", resp.StatusCode, strings.Contains(body, "settings/form"))
+			// the tab itself shows what is known (#1614), never the live form nor its loading state, which would fetch it
+			for _, last := range []*settings.Snapshot{fs.last, nil} {
+				fs.mu.Lock()
+				fs.last = last
+				fs.mu.Unlock()
+				resp, body := e.do(t, "GET", "/devices/1/settings", "admin", nil)
+				if resp.StatusCode != 200 || strings.Contains(body, "settings/form") || strings.Contains(body, "Save to device") || !strings.Contains(visibleText(body), msgSettingsLastKnownLimited(variant)) {
+					t.Errorf("the tab (a reading is known: %v): %d\n%s", last != nil, resp.StatusCode, visibleText(body))
+				}
 			}
 			if n := fs.reads.Load(); n != 0 {
 				t.Errorf("the device was read %d times", n)

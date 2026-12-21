@@ -10,7 +10,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/hellwand/tasmofleet/internal/backup"
 	"github.com/hellwand/tasmofleet/internal/inventory"
 	"github.com/hellwand/tasmofleet/internal/locexpect"
 	"github.com/hellwand/tasmofleet/internal/model"
@@ -182,26 +181,8 @@ func (h *handler) locCardOf(ctx context.Context, d model.Device, off bool) *locC
 // placeOf reads the time and position setup from the newest decoded backup; a zero time when there is no usable one. A
 // copy an older decoder made is passed over, as the policy does: its values may be wrong.
 func (h *handler) placeOf(ctx context.Context, id model.DeviceID) (policy.Place, time.Time) {
-	if h.d.Backups == nil {
-		return policy.Place{}, time.Time{}
-	}
-	list, err := h.d.Backups.List(ctx, id)
-	if err != nil {
-		h.log.WarnContext(ctx, "location card: backups", "device", id, "err", err)
-		return policy.Place{}, time.Time{}
-	}
-	var newest *model.Backup
-	for i := range list {
-		if list[i].Kind == model.BackupDecoded && !backup.DecodedByOlder(list[i]) && (newest == nil || list[i].TakenAt.After(newest.TakenAt)) {
-			newest = &list[i]
-		}
-	}
-	if newest == nil {
-		return policy.Place{}, time.Time{}
-	}
-	doc, _, err := h.d.Backups.Open(ctx, newest.ID)
-	if err != nil {
-		h.log.WarnContext(ctx, "location card: backup unreadable", "backup", newest.ID, "err", err)
+	doc, newest, ok := h.newestDecoded(ctx, id)
+	if !ok {
 		return policy.Place{}, time.Time{}
 	}
 	p, ok := policy.PlaceFromDecoded(doc)

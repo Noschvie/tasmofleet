@@ -1,7 +1,8 @@
 import { mkdirSync } from "node:fs";
 import type { Page } from "@playwright/test";
 import { test, expect } from "../support/fixtures";
-import { switchBootPartition } from "../support/seed";
+import { expectNoOverflow } from "../support/layout";
+import { seedDecodedPair, switchBootPartition } from "../support/seed";
 import { App, Devenv, startApp, startDevenv, writeTasmoAdminDir } from "../support/stack";
 
 // #1328: a device on its safeboot image is said so on its page, what cannot work there is greyed out with the reason, and
@@ -95,6 +96,30 @@ test("a device in safeboot says so, greys what cannot work and comes back with i
   test.setTimeout(150_000);
   await open(page);
   await shoot(page, "overview-regular");
+  await page.getByRole("button", { name: "Back up", exact: true }).first().click();
+  await expect(page.getByText(/Backup taken|Backed up/).first()).toBeVisible({ timeout: 30_000 });
+  await seedDecodedPair(app, Number(id), [0], () => ({
+    mqtt_host: "mqtt.old-broker.example",
+    mqtt_port: 1883,
+    mqtt_user: "relays",
+    mqtt_pwd: "never-on-the-page",
+    mqtt_client: "DVES_%06X",
+    mqtt_topic: "relay_board",
+    mqtt_fulltopic: "%prefix%/%topic%/",
+    mqtt_grptopic: "tasmotas",
+    mqtt_grptopic2: ["", "", ""],
+    hostname: "relay-board",
+    ip_address: ["10.0.0.7", "10.0.0.1", "255.255.255.0", "10.0.0.53", "0.0.0.0"],
+    sta_ssid: ["workshop", ""],
+    friendlyname: ["Pump", "Valve", "", "", "", "", "", ""],
+    tele_period: 300,
+    poweronstate: 3,
+    save_data: 1,
+    timezone: 99,
+    ntp_server: ["pool.ntp.org", "", ""],
+    flag: { save_state: 1, mqtt_enabled: 1, mqtt_response: 0, hass_discovery: 0 },
+    flag4: { mqtt_tls: 0 },
+  }));
   await switchBootPartition(env.devices[name].addr, "fct");
   await waitForVariant(page, true);
   const head = page.locator("#devhd");
@@ -104,10 +129,8 @@ test("a device in safeboot says so, greys what cannot work and comes back with i
   await expect(page.locator("#dev-limited")).toContainText("Restarting from TasmoFleet starts safeboot again");
   await expect(page.locator("#dev-limited")).toContainText("Restart in the device's own web UI switches back to the normal firmware if it is intact");
   const why = "Not available while the device runs safeboot firmware";
-  for (const tab of ["Settings", "Changes"]) {
-    const t = page.locator(`.utabs [aria-disabled=true]`, { hasText: tab });
-    await expect(t).toHaveAttribute("title", why);
-  }
+  await expect(page.locator(`.utabs [aria-disabled=true]`, { hasText: "Changes" })).toHaveAttribute("title", why);
+  await expect(page.locator(".utabs").getByRole("link", { name: "Settings", exact: true })).toBeVisible(); // its last known settings (#1614)
   await expect(page.getByRole("button", { name: "Back up", exact: true })).toHaveAttribute("aria-disabled", "true");
   await expect(page.locator("#devhd-why")).toContainText(why);
   await expect(page.getByRole("link", { name: "Console", exact: true })).toBeVisible();
@@ -128,14 +151,24 @@ test("a device in safeboot says so, greys what cannot work and comes back with i
     .poll(async () => (await fetch(`http://${addr}/`).then((r) => r.text()).catch(() => "")).includes("MINIMAL firmware"), { timeout: 30_000 })
     .toBe(true);
 
-  // the direct URL sends nothing to the device and says why
-  const settings = await page.request.get(`${app.url}/devices/${id}/settings`, { headers: adam });
+  // the live form asks the device nothing and says why
+  const settings = await page.request.get(`${app.url}/devices/${id}/settings/form`, { headers: adam });
   expect(settings.status()).toBe(409);
   expect(await settings.text()).toContain("runs safeboot firmware");
   await page.goto(`${app.url}/devices/${id}/settings`);
-  // the whole sentence reads to its end and the way on is the device page (#1476)
+  // the tab shows what the newest backup holds, read-only (#1614)
+  const known = page.locator("#last-known");
+  await expect(known).toContainText("Last known settings from the backup of");
+  await expect(known.locator("#card-mqtt")).toContainText("mqtt.old-broker.example");
+  await expect(known.locator("#card-network")).toContainText("10.0.0.7");
+  await expect(page.locator("main")).not.toContainText("never-on-the-page");
+  await expect(page.getByRole("button", { name: "Save to device" })).toHaveCount(0);
+  for (const width of [1280, 768, 375, 320]) {
+    await page.setViewportSize({ width, height: 900 });
+    await expectNoOverflow(page, `last known settings at ${width}`);
+  }
+  await page.setViewportSize({ width: 1280, height: 900 });
   await expect(page.locator("main")).toContainText("Its settings can be changed once the normal firmware is back.");
-  await expect(page.getByRole("link", { name: `Back to ${name}` })).toHaveAttribute("href", /\/devices\/\d+$/);
   await shoot(page, "settings-safeboot");
   await open(page, "/backups");
   await shoot(page, "backups-safeboot");

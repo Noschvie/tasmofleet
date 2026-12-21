@@ -462,10 +462,10 @@ const decodedSeed = (n: number) => ({
  * decoder): `at` are positions in the device's runs, newest first (0 is the newest). Each copy is a file of its own
  * (mode 0600, inside the data directory) with the hash and size of its row, and the run's time and firmware, so
  * the comparison opens it like a decoder's output. It holds no secret and none of the keys a policy rule, the restore
- * preview or the MQTT password learner reads. The device's Backups tab shows which of its runs can be compared (the others
+ * preview or the MQTT password learner reads; a spec that needs others gives its own `doc`. The device's Backups tab shows which of its runs can be compared (the others
  * say why on their row); no other screen changes.
  */
-export async function seedDecodedPair(app: App, deviceId: number, at: number[]): Promise<void> {
+export async function seedDecodedPair(app: App, deviceId: number, at: number[], doc: (n: number) => object = decodedSeed): Promise<void> {
   const { DatabaseSync } = await import("node:sqlite");
   const db = new DatabaseSync(join(app.dataDir, "tasmofleet.db"));
   try {
@@ -479,7 +479,7 @@ export async function seedDecodedPair(app: App, deviceId: number, at: number[]):
     for (const i of at) {
       const run = runs[i];
       if (!run) throw new Error(`seedDecodedPair: device ${deviceId} has no run ${i}`);
-      const body = Buffer.from(JSON.stringify(decodedSeed(i)));
+      const body = Buffer.from(JSON.stringify(doc(i)));
       const rel = join(dirname(run.path), `seed-decoded-${run.taken_at}.json`);
       mkdirSync(dirname(join(app.dataDir, rel)), { recursive: true });
       writeFileSync(join(app.dataDir, rel), body, { mode: 0o600 });

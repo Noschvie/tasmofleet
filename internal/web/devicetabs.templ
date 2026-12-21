@@ -49,7 +49,9 @@ templ settingsTab(p settingsPage, base, csrf string) {
 	if p.Notice != "" {
 		@ui.Banner(ui.BannerData{Tone: ui.ToneAccent, Text: p.Notice})
 	}
-	if p.Loading {
+	if p.Known != nil {
+		@lastKnownBody(*p.Known, base)
+	} else if p.Loading {
 		@settingsLoading(p, base)
 	} else {
 		@settingsBody(p, base, csrf)
