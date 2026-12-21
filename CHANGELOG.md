@@ -4,6 +4,18 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.66.0 "Macquarie" (2026-12-21)
+
+### Changed
+
+- **A Home Assistant backup no longer stops the TasmoFleet app, so it does not interrupt a firmware update.** Home Assistant app: `backup: hot`. The Supervisor calls `tasmofleet db snapshot` before it packs the app's data, and the first start after a restore uses that consistent copy of the database (#444)
+- **An edge image shows the version it leads to, for example 0.66.0-edge, instead of the last release.** An `edge` build calls itself `0.66.0-edge (<commit>)` instead of `0.65.0+edge (<commit>)`: it holds the changes of the next release, not the last one (#1787)
+
+### Security
+
+- **The Home Assistant app has its own AppArmor profile and can write only to its own data folder.** Home Assistant app: an AppArmor profile (`apparmor.txt`) limits the app to its own programs, its data folder and the network (#444)
+- **Inside Home Assistant, TasmoFleet now checks the Supervisor's version and lets nobody in through the sidebar until it is 2026.10.4 or later.** Home Assistant app: the ingress listener asks the Supervisor for its version and answers every user with a page that says what to do while it is older than 2026.10.4 or does not answer. An older Supervisor forwards group headers a client made up, so a user could claim to be an administrator (#444)
+
 ## 0.65.0 "Kõpu" (2026-12-21)
 
 ### Added

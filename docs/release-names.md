@@ -54,7 +54,7 @@ runs out, add more. Facts below are taken from Wikipedia; a detail that could no
 43. **Neist Point** (assigned to 0.63): Isle of Skye, Scotland. Lit in 1909 on the most westerly point of Skye.
 44. **Ar-Men** (assigned to 0.64): off the Île de Sein, Brittany, France. Built from 1867 to 1881 on a rock barely above the sea; its keepers called it "hell of hells".
 45. **Kõpu** (assigned to 0.65): Hiiumaa, Estonia. First lit in 1531; one of the oldest lighthouses in the world still in use.
-46. **Macquarie**: Vaucluse, Sydney, Australia. The first lighthouse in Australia (original tower 1818, Francis Greenway); the current tower dates from 1883.
+46. **Macquarie** (assigned to 0.66): Vaucluse, Sydney, Australia. The first lighthouse in Australia (original tower 1818, Francis Greenway); the current tower dates from 1883.
 47. **Smalls**: rocks west of Pembrokeshire, Wales. The current tower was lit in 1861 (James Douglass); the 1801 story of keeper Thomas Howell led to three-man crews.
 48. **Horsburgh**: Pedra Branca, Singapore Strait. Completed in 1851; the island was awarded to Singapore by the International Court of Justice in 2008.
 49. **Lindau**: Lake Constance, Germany. First lit in 1856; the only lighthouse in Bavaria.
