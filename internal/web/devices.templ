@@ -254,6 +254,8 @@ templ bulkBar(v view, n int) {
 			if v.IsAdmin {
 				<button type="submit" data-needs-selection formaction={ templ.SafeURL(v.Base + "/devices/bulk/edit") } hx-post={ v.Base + "/devices/bulk/edit" } hx-vals={ bulkDialogVals } hx-target="#dlg-bulk" hx-swap="outerHTML">Edit…</button>
 			}
+			// Compares the newest backups of exactly two devices (#1202), so it needs no live device; select.js shows it with two ticked.
+			<button type="submit" data-needs-pair hidden disabled formaction={ templ.SafeURL(v.Base + compareDevicesPath) }>Compare settings</button>
 		</div>
 		<span class="bulk-sep" aria-hidden="true"></span>
 		<button type="button" class="bulk-all" data-pick="all" data-picker="picker">Select all <span data-select-total>{ strconv.Itoa(n) }</span></button>

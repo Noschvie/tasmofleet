@@ -89,6 +89,8 @@ func (h *handler) registerBackupDiff(route func(string, func(http.Handler) http.
 	route("GET /devices/{id}/backups", op, h.backupsPage)
 	route("GET /devices/{id}/backups/diff", op, h.backupDiff)
 	route("GET /devices/{id}/drift", op, h.drift)
+	route("GET "+compareDevicesPath, op, h.compareDevices)
+	route("POST "+compareDevicesPath, op, h.compareDevicesPost)
 }
 
 // driftView is the drift tab: the live settings against the newest backup's snapshot.

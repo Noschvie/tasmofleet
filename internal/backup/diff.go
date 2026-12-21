@@ -249,6 +249,25 @@ func IsVolatile(path string) bool {
 	return volatileDecoded[path] || strings.HasPrefix(path, "header.")
 }
 
+// perDevice are the decoded settings that are a device's own (#1202): its names and addresses, and what it counts or
+// remembers by itself. Two devices set up the same way differ in them, so a comparison of two devices hides them at first.
+var perDevice = map[string]bool{
+	"hostname": true, "mqtt_topic": true, "mqtt_client": true, "friendlyname": true, "devicename": true, "ip_address": true,
+	"power": true, "wifi_bssid": true, "wifi_channel": true, "sta_active": true, "pulse_counter": true,
+	"energy_kWhdoy": true, "energy_kWhexport_ph": true, "energy_kWhtoday_ph": true, "energy_kWhtotal_ph": true,
+	"energy_kWhtotal_time": true, "energy_kWhyesterday_ph": true, "energy_usage": true,
+	"light_color": true, "light_dimmer": true, "shutter_position": true,
+}
+
+// IsPerDevice reports whether a decoded-JSON path is expected to differ between two devices.
+func IsPerDevice(path string) bool {
+	top := path
+	if i := strings.IndexAny(top, ".["); i >= 0 {
+		top = top[:i]
+	}
+	return perDevice[top] || IsVolatile(path)
+}
+
 // FilterVolatile drops the changes IsVolatile names.
 func FilterVolatile(in []Change) []Change {
 	var out []Change

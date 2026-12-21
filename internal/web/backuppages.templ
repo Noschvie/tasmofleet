@@ -92,7 +92,7 @@ templ backupsTab(p backupsView) {
 					}
 				</section>
 			</form>
-			<p class="bk-foot">Select two backups to compare them.</p>
+			<p class="bk-foot">Select two backups to compare them, or <a class="bk-link" href={ templ.SafeURL(compareDevicesHref(p.Base, p.DeviceID)) }>compare the settings with another device</a>.</p>
 			if len(p.Jobs) > 0 {
 				@ui.ListCard("Recent restores", "", "") {
 					for _, j := range p.Jobs {

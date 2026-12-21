@@ -248,6 +248,7 @@ func trailScenes() []trailScene {
 			return []trailPage{
 				{method: "GET", path: "/devices/1/backups/diff?a=3&b=6", want: "Devices / kitchen / Compare backups", object: "kitchen"},
 				{method: "GET", path: "/devices/1/drift", want: "Devices / kitchen", object: "kitchen"},
+				{method: "GET", path: "/devices/compare?a=1", want: "Devices / List / Compare devices"},
 			}
 		}},
 		{"updates", func(t *testing.T) *env {

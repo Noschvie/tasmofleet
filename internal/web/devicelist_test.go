@@ -76,7 +76,7 @@ func TestDeviceCardsWithoutBulkActionsHaveNoSelection(t *testing.T) {
 }
 
 // Why (design v2, 3.4): the bulk bar offers the prototype's actions in its order and wording:
-// Update firmware, Send command, Back up, Restart, Power on, Power off, then Clear. Power on/off
+// Update firmware, Send command, Back up, Restart, Power on, Power off, Compare settings (two devices, #1202), then Clear. Power on/off
 // post the selection to the bulk power route (ON / OFF), which confirms first; Update firmware
 // posts it to the new-transaction page. Operators get only what their role may do.
 func TestBulkBarActions(t *testing.T) {
@@ -92,7 +92,7 @@ func TestBulkBarActions(t *testing.T) {
 		got = append(got, m[1])
 	}
 	// Select all (a phone's way to take the whole list, #1133) sits between the actions and Clear; the label match stops at its count
-	if strings.Join(got, ",") != "Update firmware,Power on,Power off,Select all ,Clear" {
+	if strings.Join(got, ",") != "Update firmware,Power on,Power off,Compare settings,Select all ,Clear" {
 		t.Errorf("operator bar: %q", got)
 	}
 	for _, want := range []string{`formaction="/tf/updates/new"`, `name="action" value="ON">Power on`, `name="action" value="OFF">Power off`, `data-bar-label>0 devices selected`} {

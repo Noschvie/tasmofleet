@@ -1319,17 +1319,28 @@ templ diffLabel(label string, at time.Time) {
 
 // Diff compares two backups side by side or unified; changed rows are tinted.
 templ Diff(d DiffData) {
+	{{ older, newer := d.sides() }}
 	<section class="ulist diff">
 		if !d.Unified {
 			<div class="diff-scroll">
-				<div class="diff-grid diff-headrow"><span>Setting</span><span>Older · @diffLabel(d.OldLabel, d.OldAt)</span><span>Newer · @diffLabel(d.NewLabel, d.NewAt)</span></div>
+				<div class="diff-grid diff-headrow"><span>Setting</span><span>{ older } · @diffLabel(d.OldLabel, d.OldAt)</span><span>{ newer } · @diffLabel(d.NewLabel, d.NewAt)</span></div>
 				for _, r := range d.Rows {
 					<div class={ "diff-grid", "diff-row", templ.KV("is-changed", r.Changed) }><span class="diff-key">{ r.Key }</span><span>{ r.Old }</span><span>{ r.New }</span></div>
 				}
 			</div>
 		} else {
 			<div class="diff-uni">
-				<div class="diff-uni-head">− @diffLabel(d.OldLabel, d.OldAt)<br/>+ @diffLabel(d.NewLabel, d.NewAt)</div>
+				<div class="diff-uni-head">
+					if d.OldSide != "" {
+						− { older } · @diffLabel(d.OldLabel, d.OldAt)
+						<br/>
+						+ { newer } · @diffLabel(d.NewLabel, d.NewAt)
+					} else {
+						− @diffLabel(d.OldLabel, d.OldAt)
+						<br/>
+						+ @diffLabel(d.NewLabel, d.NewAt)
+					}
+				</div>
 				for _, r := range d.Rows {
 					if r.Changed {
 						<div class="diff-line is-del"><span>−</span><span><b>{ r.Key }</b> { r.Old }</span></div>

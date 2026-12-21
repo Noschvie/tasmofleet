@@ -575,3 +575,16 @@ func TestSnapshotDriftKeepsLiveClockAndSleepReadingsHidden(t *testing.T) {
 		t.Errorf("live readings leaked into drift: %q", fmtChanges(changes))
 	}
 }
+
+// Why (#1202): two devices set up the same way must compare as equal, so their names and counters are set aside; a setting
+// somebody chose, such as the broker or the group topic, never is.
+func TestIsPerDevice(t *testing.T) {
+	for path, want := range map[string]bool{
+		"hostname": true, "friendlyname[0]": true, "ip_address[1]": true, "energy_usage.usage1_kWhtotal": true, "bootcount": true, "header.file_version": true,
+		"mqtt_host": false, "mqtt_grptopic": false, "mqtt_fulltopic": false, "sta_ssid[0]": false, "my_gp[4]": false, "power_lock": false, "hostname2": false,
+	} {
+		if got := IsPerDevice(path); got != want {
+			t.Errorf("IsPerDevice(%q) = %v", path, got)
+		}
+	}
+}

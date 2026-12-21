@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"cmp"
 	"context"
 	"hash/fnv"
 	"html"
@@ -782,12 +783,17 @@ type DiffRow struct {
 
 // DiffData is a comparison of two backups, side by side or unified.
 type DiffData struct {
+	OldSide, NewSide   string // what the two sides are; empty: "Older" and "Newer"
 	OldLabel, NewLabel string
 	// OldAt and NewAt, when set, are the instants the two sides were taken: each is then a <time> element (the label
 	// is not used) that time.js shows in the browser's locale and zone.
 	OldAt, NewAt time.Time
 	Unified      bool
 	Rows         []DiffRow
+}
+
+func (d DiffData) sides() (string, string) {
+	return cmp.Or(d.OldSide, "Older"), cmp.Or(d.NewSide, "Newer")
 }
 
 // NoteBlock is one block of release notes: "h" heading, "p" paragraph, "ul" list, "code" code
