@@ -196,6 +196,9 @@ func shownHealth(d model.Device, hl model.Health) model.Health {
 	return hl
 }
 
+// ShownHealth is shownHealth for the status of the fleet (#1343), so a location counts a device as the list shows it.
+func ShownHealth(d model.Device, hl model.Health) model.Health { return shownHealth(d, hl) }
+
 func vitalsOf(h model.Health) vitals {
 	v := vitals{RSSI: h.RSSI, Restart: restartAt(h), Seen: h.LastSeen,
 		Down: h.State == model.HealthOffline || h.State == model.HealthAuthFailed}

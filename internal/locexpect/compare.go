@@ -30,6 +30,21 @@ type Facts struct {
 	NTP                 []string
 }
 
+// DeviceFacts are the facts the device's own record holds; those of a decoded backup are left to the caller (PlaceRead).
+func DeviceFacts(d model.Device) Facts {
+	f := Facts{
+		MQTTHost: d.MQTTHost, MQTTPort: d.MQTTPort, IP: d.Net.IP, GroupTopics: d.GroupTopics(), AllTopicsRead: !d.GroupTopicsReadAt().IsZero(),
+		OTAURL: d.OTAURL, OTARead: !d.OTAURLReadAt.IsZero(),
+	}
+	if d.Net.ReadAt.IsZero() || f.IP == "" {
+		f.IP = "" // a name says nothing about the range, and an IP of another address is out of date (#1404)
+		if ip, err := netip.ParseAddr(d.Address); err == nil {
+			f.IP = ip.String()
+		}
+	}
+	return f
+}
+
 // Kind is one check. A location has at most one of each.
 type Kind int
 

@@ -1,0 +1,175 @@
+package app
+
+import (
+	"context"
+	"log/slog"
+	"sync"
+	"time"
+
+	"github.com/hellwand/tasmofleet/internal/backup"
+	"github.com/hellwand/tasmofleet/internal/firmware"
+	"github.com/hellwand/tasmofleet/internal/fleetstatus"
+	"github.com/hellwand/tasmofleet/internal/locexpect"
+	"github.com/hellwand/tasmofleet/internal/model"
+	"github.com/hellwand/tasmofleet/internal/policy"
+	"github.com/hellwand/tasmofleet/internal/web"
+)
+
+// statusStore is what the status reads from the store.
+type statusStore interface {
+	ListLocations(ctx context.Context) ([]model.Location, error)
+	ListBackupAttempts(ctx context.Context, device model.DeviceID, limit int) ([]model.BackupAttempt, error)
+	ActiveJobs(ctx context.Context) ([]model.Job, error)
+}
+
+// fleetStatus collects the facts of every device and lets the rules of internal/fleetstatus judge them (#1343). The
+// dashboard and /metrics both ask it, so they cannot disagree. It reads what TasmoFleet already knows and never a device.
+type fleetStatus struct {
+	store    statusStore
+	report   func(context.Context) (web.PolicyReport, error) // nil: no policy
+	releases func() []firmware.Release                       // nil: no release list
+	health   func() map[model.DeviceID]model.Health
+	held     func(model.DeviceID) bool // a restore, command or the like holds the device
+	backups  backup.Service
+	now      func() time.Time
+	log      *slog.Logger
+
+	mu     sync.Mutex
+	places map[model.DeviceID]placeRead // the newest decoded backup of a device, parsed once
+}
+
+type placeRead struct {
+	from  model.BackupID
+	place policy.Place
+	ok    bool
+}
+
+// locationStatus is what the dashboard draws and /metrics exports.
+type locationStatus = web.LocationStatus
+
+// Locations returns the status of every location, in the order of the Locations page.
+func (s *fleetStatus) Locations(ctx context.Context, devs []model.Device) ([]locationStatus, error) {
+	locs, err := s.store.ListLocations(ctx)
+	if err != nil {
+		return nil, err
+	}
+	jobs, err := s.store.ActiveJobs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	busy := map[model.DeviceID]bool{}
+	for _, j := range jobs {
+		if j.State != model.JobScheduled && j.State != model.JobQueued { // these have not touched the device yet
+			busy[j.DeviceID] = true
+		}
+	}
+	deviating := map[model.DeviceID]bool{}
+	if s.report != nil {
+		rep, err := s.report(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, f := range rep.Findings {
+			if !f.Unknown { // a value that was not read is no deviation
+				deviating[f.DeviceID] = true
+			}
+		}
+	}
+	latest := ""
+	if s.releases != nil {
+		latest = firmware.Latest(s.releases())
+	}
+	out := make([]locationStatus, len(locs))
+	at := map[model.LocationID]int{}
+	for i, l := range locs {
+		out[i].Location, at[l.ID] = l, i
+	}
+	all, now := s.health(), s.now()
+	for _, d := range devs {
+		i, ok := at[d.LocationID]
+		if !ok {
+			continue // deleted or added between the two reads: the next call has it
+		}
+		hl, ok := all[d.ID]
+		if !ok {
+			hl = model.Health{DeviceID: d.ID, State: model.HealthUnknown}
+		}
+		hl = web.ShownHealth(d, hl)
+		list, err := s.backups.List(ctx, d.ID)
+		if err != nil {
+			s.log.WarnContext(ctx, "fleet status: backups", "device", d.ID, "err", err)
+		}
+		f := fleetstatus.Facts{
+			Production: d.Environment != model.EnvDevelopment && d.Environment != model.EnvLab,
+			State:      hl.State, Since: hl.Since, Held: busy[d.ID] || s.held(d.ID),
+			PolicyDiffers: deviating[d.ID], Outdated: firmware.UpdateAvailable(latest, d.Identity),
+			LocationDiffers: s.differs(ctx, out[i].Location.Expect, d, list),
+			BackupFailed:    err == nil && s.backupFailed(ctx, d.ID, list),
+		}
+		out[i].Status.Add(f.Production, fleetstatus.Device(now, f))
+	}
+	return out, nil
+}
+
+// differs says whether the device differs from a value its location expects.
+func (s *fleetStatus) differs(ctx context.Context, e model.LocationExpect, d model.Device, list []model.Backup) bool {
+	if e.Empty() {
+		return false
+	}
+	f := locexpect.DeviceFacts(d)
+	if e.Timezone != "" || e.Latitude != "" || len(e.NTP) > 0 {
+		var p policy.Place
+		p, f.PlaceRead = s.place(ctx, d.ID, list)
+		f.Timezone, f.Latitude, f.Longitude, f.NTP = p.Timezone, p.Latitude, p.Longitude, p.NTP
+	}
+	for _, c := range locexpect.Compare(e, f) {
+		if c.State == locexpect.Differs {
+			return true
+		}
+	}
+	return false
+}
+
+// place reads the time and position setup from the newest usable decoded backup. A backup never changes, so each is
+// parsed once.
+func (s *fleetStatus) place(ctx context.Context, id model.DeviceID, list []model.Backup) (policy.Place, bool) {
+	var newest *model.Backup
+	for i := range list {
+		if list[i].Kind == model.BackupDecoded && !backup.DecodedByOlder(list[i]) && (newest == nil || list[i].TakenAt.After(newest.TakenAt)) {
+			newest = &list[i]
+		}
+	}
+	if newest == nil {
+		return policy.Place{}, false
+	}
+	s.mu.Lock()
+	r, ok := s.places[id]
+	s.mu.Unlock()
+	if ok && r.from == newest.ID {
+		return r.place, r.ok
+	}
+	doc, _, err := s.backups.Open(ctx, newest.ID)
+	if err != nil {
+		s.log.WarnContext(ctx, "fleet status: backup unreadable", "backup", newest.ID, "err", err)
+		return policy.Place{}, false
+	}
+	r = placeRead{from: newest.ID}
+	r.place, r.ok = policy.PlaceFromDecoded(doc)
+	s.mu.Lock()
+	if s.places == nil {
+		s.places = map[model.DeviceID]placeRead{}
+	}
+	s.places[id] = r
+	s.mu.Unlock()
+	return r.place, r.ok
+}
+
+// backupFailed says whether the newest backup of the device failed: an attempt that no newer backup settled (#1717).
+func (s *fleetStatus) backupFailed(ctx context.Context, id model.DeviceID, list []model.Backup) bool {
+	attempts, err := s.store.ListBackupAttempts(ctx, id, 1)
+	if err != nil {
+		s.log.WarnContext(ctx, "fleet status: failed backups", "device", id, "err", err)
+		return false
+	}
+	return len(attempts) > backup.SettledAttempts(list, attempts)
+}

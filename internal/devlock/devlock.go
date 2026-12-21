@@ -70,6 +70,14 @@ func (l *Locks) Waiting(id model.DeviceID) bool {
 	return l.waiting[id] > 0
 }
 
+// Held says whether an operation holds the lock of a device now.
+func (l *Locks) Held(id model.DeviceID) bool {
+	l.mu.Lock()
+	defer l.mu.Unlock()
+	_, held := l.held[id]
+	return held
+}
+
 // ErrBusy is matched (errors.Is) by every BusyError.
 var ErrBusy = errors.New("another operation on this device is running")
 

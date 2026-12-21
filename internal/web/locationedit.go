@@ -7,7 +7,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"net/netip"
 	"strings"
 	"time"
 
@@ -167,16 +166,7 @@ func (h *handler) locCardOf(ctx context.Context, d model.Device, off bool) *locC
 	if !ok || l.Expect.Empty() {
 		return nil
 	}
-	f := locexpect.Facts{
-		MQTTHost: d.MQTTHost, MQTTPort: d.MQTTPort, IP: d.Net.IP, GroupTopics: d.GroupTopics(), AllTopicsRead: !d.GroupTopicsReadAt().IsZero(),
-		OTAURL: d.OTAURL, OTARead: !d.OTAURLReadAt.IsZero(),
-	}
-	if d.Net.ReadAt.IsZero() || f.IP == "" {
-		f.IP = "" // a name says nothing about the range, and an IP of another address is out of date (#1404)
-		if ip, err := netip.ParseAddr(d.Address); err == nil {
-			f.IP = ip.String()
-		}
-	}
+	f := locexpect.DeviceFacts(d)
 	var at time.Time
 	if e := l.Expect; e.Timezone != "" || e.Latitude != "" || len(e.NTP) > 0 {
 		var p policy.Place
