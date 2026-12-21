@@ -87,7 +87,7 @@ type policyReadFails struct {
 	err error
 }
 
-func (p *policyReadFails) Report(ctx context.Context, _ string, _ bool) (PolicyReport, error) {
+func (p *policyReadFails) Report(ctx context.Context) (PolicyReport, error) {
 	if p.err != nil {
 		return PolicyReport{}, p.err
 	}

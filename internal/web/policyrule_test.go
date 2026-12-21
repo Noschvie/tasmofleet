@@ -23,8 +23,6 @@ type rulePolicy struct {
 	mu      sync.Mutex
 	values  map[model.DeviceID]map[string]string
 	prov    map[model.DeviceID]map[string]ValueSource
-	live    int      // Report calls with live=true
-	limited bool     // Report answers like a rate-limited live check
 	evals   int      // Evaluate calls
 	reads   []string // ReadValue commands
 	readVal string
@@ -32,12 +30,10 @@ type rulePolicy struct {
 	readErr error
 	variant map[model.DeviceID]string // Identity.Variant per device (#558)
 	more    int                       // extra devices (no value), to exceed the rows the devices card lists
-	// cooldown and judged make a live Report answer like a check the per-device cooldown held back (#989):
-	// the held devices with their next read, and the outcomes that say which rules judge them.
-	cooldown map[model.DeviceID]time.Time
-	judged   []policy.Outcome
-	backed   map[model.DeviceID]bool // devices with a stored backup of any kind, as the app reports it (#1240)
-	// repRules makes Report (not live) answer with the full report of these rules, the one /policy/fix and the
+	// judged makes Report answer with these outcomes over the devices, to say which rules judge them (#989).
+	judged []policy.Outcome
+	backed map[model.DeviceID]bool // devices with a stored backup of any kind, as the app reports it (#1240)
+	// repRules makes Report answer with the full report of these rules, the one /policy/fix and the
 	// Deviating tab plan from; unset, Report is empty as it was.
 	repRules []policy.Rule
 }
@@ -62,23 +58,16 @@ func (p *rulePolicy) baseDevices() []model.Device {
 	return devs
 }
 
-func (p *rulePolicy) Report(_ context.Context, _ string, live bool) (PolicyReport, error) {
+func (p *rulePolicy) Report(context.Context) (PolicyReport, error) {
 	p.mu.Lock()
 	defer p.mu.Unlock()
-	if live {
-		p.live++
-	}
-	rep := PolicyReport{LiveThrottled: live && p.limited}
-	if !live && p.repRules != nil {
+	devs := p.devices()
+	if p.repRules != nil {
 		// The report Make compliant plans from: the saved rules, judged like the real service does (#1241).
-		devs := p.devices()
-		rep = PolicyReport{Rules: p.repRules, Devices: devs, Values: p.values, Provenance: p.prov, HasBackup: p.backed,
-			Outcomes: policy.Outcomes(p.repRules, devs, p.values), Findings: policy.Check(p.repRules, devs, p.values)}
+		return PolicyReport{Rules: p.repRules, Devices: devs, Values: p.values, Provenance: p.prov, HasBackup: p.backed,
+			Outcomes: policy.Outcomes(p.repRules, devs, p.values), Findings: policy.Check(p.repRules, devs, p.values)}, nil
 	}
-	if live && p.cooldown != nil {
-		rep.Devices, rep.Outcomes, rep.Cooldown = p.devices(), p.judged, p.cooldown
-	}
-	return rep, nil
+	return PolicyReport{Devices: devs, Outcomes: p.judged}, nil
 }
 
 func (p *rulePolicy) Evaluate(_ context.Context, rules []policy.Rule) (PolicyReport, error) {
@@ -592,7 +581,7 @@ func TestRulePreviewJudgesTheDraftFromCachedValuesOnly(t *testing.T) {
 	id := ruleSeed(t, e, mem, url.Values{"family": {}, "tag": {}, "tags_extra": {""}, "except": {}})
 	f := ruleForm(url.Values{"want": {"1"}, "family": {}, "tag": {}, "tags_extra": {""}, "except": {}})
 	f.Set("id", id)
-	rp.live, rp.reads = 0, nil
+	rp.reads = nil
 	r, body := e.do(t, "POST", "/policy/rules/preview?show=deviate", "admin", f, "HX-Request", "true")
 	if r.StatusCode != 200 || !strings.Contains(body, `id="rule-devices"`) {
 		t.Fatalf("preview: %d\n%s", r.StatusCode, body)
@@ -601,8 +590,8 @@ func TestRulePreviewJudgesTheDraftFromCachedValuesOnly(t *testing.T) {
 	if !strings.Contains(body, "attic") || strings.Contains(body, "kitchen") {
 		t.Errorf("filter deviate with the draft want=1 lists attic only:\n%s", body)
 	}
-	if rp.live != 0 || len(rp.reads) != 0 {
-		t.Errorf("preview talked to devices: live=%d reads=%v", rp.live, rp.reads)
+	if len(rp.reads) != 0 {
+		t.Errorf("preview talked to devices: reads=%v", rp.reads)
 	}
 	if len(mem.vs) != 1 {
 		t.Error("preview stored a version")
@@ -612,31 +601,6 @@ func TestRulePreviewJudgesTheDraftFromCachedValuesOnly(t *testing.T) {
 	_, body = e.do(t, "POST", "/policy/rules/preview", "admin", f, "HX-Request", "true")
 	if !strings.Contains(body, "Enter a command and an expected value") {
 		t.Errorf("incomplete draft:\n%s", body)
-	}
-}
-
-// Why: Check now is the fleet's live check; the rule page asks for it and comes back to itself
-// so the numbers it shows are the fresh ones. Operators may run it (as on the policy page).
-func TestRuleCheckNowRunsTheLiveCheckAndComesBack(t *testing.T) {
-	rp := defaultRP()
-	e, mem := ruleEnvWith(t, rp)
-	id := ruleSeed(t, e, mem, nil)
-	rp.live = 0
-	for _, role := range []string{"operator", "admin"} {
-		r, _ := e.do(t, "POST", "/policy/live", role, url.Values{"csrf": {"tok"}, "rule": {id}})
-		if r.StatusCode != 303 || r.Header.Get("Location") != "/tf/policy/rules/"+id+"?ok=checked" {
-			t.Errorf("%s: %d %q", role, r.StatusCode, r.Header.Get("Location"))
-		}
-	}
-	if rp.live != 2 {
-		t.Errorf("live checks = %d, want 2", rp.live)
-	}
-	if r, _ := e.do(t, "POST", "/policy/live", "admin", url.Values{"csrf": {"tok"}, "rule": {"bad id"}}); r.StatusCode != 400 {
-		t.Errorf("bad rule = %d, want 400", r.StatusCode)
-	}
-	_, body := e.do(t, "GET", "/policy/rules/"+id+"?ok=checked", "operator", nil)
-	if !strings.Contains(body, "Live check finished") {
-		t.Error("the page confirms the check")
 	}
 }
 
@@ -720,23 +684,6 @@ func TestRuleNewRefusedSaveKeepsTheOrigin(t *testing.T) {
 	r, body := e.do(t, "POST", "/policy/rules/save", "admin", f)
 	if r.StatusCode != 422 || !strings.Contains(body, `name="origin" value="template:telemetry"`) {
 		t.Errorf("status %d, origin lost:\n%s", r.StatusCode, body)
-	}
-}
-
-// Why: a rate-limited live check ran nothing new; saying "finished" would pass old numbers off
-// as fresh ones.
-func TestRuleCheckNowSaysWhenTheCheckWasRateLimited(t *testing.T) {
-	rp := defaultRP()
-	e, mem := ruleEnvWith(t, rp)
-	id := ruleSeed(t, e, mem, nil)
-	rp.limited = true
-	r, _ := e.do(t, "POST", "/policy/live", "admin", url.Values{"csrf": {"tok"}, "rule": {id}})
-	if r.Header.Get("Location") != "/tf/policy/rules/"+id+"?ok=throttled" {
-		t.Fatalf("location %q", r.Header.Get("Location"))
-	}
-	_, body := e.do(t, "GET", "/policy/rules/"+id+"?ok=throttled", "admin", nil)
-	if !strings.Contains(body, "Live check rate-limited, try again in a moment") {
-		t.Error("the page says the check was rate-limited")
 	}
 }
 

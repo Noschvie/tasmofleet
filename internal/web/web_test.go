@@ -372,6 +372,9 @@ func setupWith(t *testing.T, mutate func(*Deps)) *env {
 	if deps.Policy != nil && deps.PolicyRules == nil {
 		deps.PolicyRules = rulesServiceFor(t, deps.Policy)
 	}
+	if deps.Policy != nil && deps.PolicyCheck == nil {
+		deps.PolicyCheck = &fakeCheck{start: LiveStarted}
+	}
 	h, err := Handler(deps)
 	if err != nil {
 		t.Fatal(err)

@@ -155,13 +155,13 @@ type fleetSummary struct {
 // fleetFacts reads the cached feed and the policy report. Neither talks to a
 // device or to upstream: CachedReleases never fetches and the report is built
 // from values read in the background and from backups (live = false).
-func (h *handler) fleetFacts(ctx context.Context, actor string) fleetFacts {
+func (h *handler) fleetFacts(ctx context.Context) fleetFacts {
 	var f fleetFacts
 	if cl, ok := h.d.Firmware.(firmware.CachedLister); ok {
 		f.Latest = firmware.Latest(cl.CachedReleases())
 	}
 	if h.d.Policy != nil {
-		rep, err := h.d.Policy.Report(ctx, actor, false)
+		rep, err := h.d.Policy.Report(ctx)
 		if err != nil {
 			h.log.WarnContext(ctx, "fleet counts: policy report", "err", err)
 			return f

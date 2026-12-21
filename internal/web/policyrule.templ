@@ -108,15 +108,13 @@ templ rulePageTempl(p rulePageView) {
 		if p.Banner != "" {
 			@ui.Banner(ui.BannerData{Tone: p.BannerTone, Text: p.Banner, Alert: p.BannerTone == ui.ToneDanger})
 		}
-		if p.Cooldown {
-			@ui.Banner(ui.BannerData{Tone: ui.ToneAccent, Text: "Devices of this rule that were read less than " + liveCooldownText() + " ago were not read again.", Attrs: templ.Attributes{"data-cooldown": true}}) {
-				if !p.CooldownUntil.IsZero() {
-					{ " All of them can be read again from " }<time { ui.StampAttrs(p.CooldownUntil, ui.StampRelative)... }>{ ui.StampRelativeText(p.Now, p.CooldownUntil) }</time>{ "." }
-				}
-			}
+		if !p.Draft {
+			<div id="rule-check" role="status">
+				@ruleCheck(p.Check)
+			</div>
 		}
 		@ruleSource(p.Source, false)
-		<div class="devlive">
+		<div class="devlive" { ruleLiveAttrs(p)... }>
 			@ruleTilesRow(p.Tiles, false)
 			<div class="dev-pair">
 			if p.Editor != nil {
@@ -211,6 +209,28 @@ templ rulePageTitle(name string, required, draft, disabled, oob bool) {
 	</h1>
 }
 
+// ruleCheck is the inside of #rule-check, the rule page's live check: running, or its result. The element itself stays,
+// so a screen reader hears the new text.
+templ ruleCheck(c ruleCheckView) {
+	if c.Run != nil {
+		<div class="pol-check">
+			<p>
+				{ "Live check running · " }
+				@liveRunning(*c.Run)
+			</p>
+			@liveCancelForm(c.Base, c.CSRF, *c.Run)
+		</div>
+	}
+	if c.Done != "" {
+		<p>{ c.Done }</p>
+	}
+	if !c.Until.IsZero() {
+		@ui.Banner(ui.BannerData{Tone: ui.ToneAccent, Text: "Devices of this rule that were read less than " + liveCooldownText() + " ago were not read again.", Attrs: templ.Attributes{"data-cooldown": true}}) {
+			{ " All of them can be read again from " }<time { ui.StampAttrs(c.Until, ui.StampRelative)... }>{ ui.StampRelativeText(c.Now, c.Until) }</time>{ "." }
+		}
+	}
+}
+
 // ruleSource is the notice of where the draft came from; for a draft started from a command the
 // preview swaps it, so it names the command being edited.
 templ ruleSource(text ui.Stamped, oob bool) {
@@ -253,7 +273,7 @@ templ ruleEditCard(p rulePageView, e *ruleEditor) {
 			method="post"
 			action={ templ.SafeURL(p.Base + rulesPath + "/save") }
 			hx-post={ p.Base + rulesPath + "/preview" }
-			hx-trigger="change, input changed delay:400ms, htmx:afterSwap from:#want-control delay:50ms"
+			hx-trigger="change, input changed delay:400ms, htmx:afterSwap from:#want-control delay:50ms, policy-checked from:body"
 			data-busy-label="Rule preview"
 			hx-target="#rule-devices"
 			hx-swap="outerHTML"

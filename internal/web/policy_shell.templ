@@ -61,7 +61,9 @@ templ policySummary(h policyHead) {
 				<span class={ "pol-sum-v", toneClass(h.Line.Tone) }>{ h.Line.Value }</span>
 				{ " · " }
 				<span role="status">
-					if h.Line.State == "paused" {
+					if h.Run != nil {
+						@liveRunning(*h.Run)
+					} else if h.Line.State == "paused" {
 						Live check paused by { h.Line.PausedBy } at <time { ui.StampAttrs(h.Line.PausedAt, ui.StampTime)... }>{ ui.StampText(h.Line.PausedAt, ui.StampTime) }</time>
 					} else {
 						{ h.Line.Sub }
@@ -70,6 +72,8 @@ templ policySummary(h policyHead) {
 			</p>
 			<div class="pol-line-acts">
 				switch h.Line.State {
+					case "running":
+						@liveCancelForm(h.Base, h.CSRF, *h.Run)
 					case "failed":
 						@policyLiveForm(h, "/policy/live", "Retry now")
 					case "paused":
@@ -86,6 +90,28 @@ templ policySummary(h policyHead) {
 			</div>
 		</div>
 	</div>
+}
+
+// liveRunning is the running check in words. Its progress asks for itself every two seconds until the check ends; the
+// answer then leads to the result (liveProgress). A screen reader hears that the check runs and how it ended, not
+// every count in between.
+templ liveRunning(c liveRun) {
+	{ "started by " + c.By + " at " }<time { ui.StampAttrs(c.Started, ui.StampTime)... }>{ ui.StampText(c.Started, ui.StampTime) }</time>{ " · " }
+	<span id="live-prog" aria-live="off" hx-get={ c.Poll } hx-trigger="every 2s" hx-swap="innerHTML">
+		@liveProg(c.Progress)
+	</span>
+}
+
+templ liveProg(text string) {
+	{ text }
+}
+
+templ liveCancelForm(base, csrf string, c liveRun) {
+	<form method="post" action={ templ.SafeURL(base + policyPath + "/live/cancel") } class="pol-inline">
+		<input type="hidden" name="csrf" value={ csrf }/>
+		<input type="hidden" name={ c.FieldKey } value={ c.FieldVal }/>
+		@ui.Button(ui.Btn{Label: "Cancel", Small: true, Type: "submit"})
+	</form>
 }
 
 templ policyLiveForm(h policyHead, action, label string) {

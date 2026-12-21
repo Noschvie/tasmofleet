@@ -185,6 +185,9 @@ func (a *runtime) prune(ctx context.Context) {
 	if _, err := a.svc.Store.PruneBackupRuns(ctx, now.Add(-a.svc.Sys.Snapshot().AuditKeep)); err != nil {
 		a.log.Warn("prune backup runs", "err", err)
 	}
+	if _, err := a.svc.Store.PrunePolicyChecks(ctx, now.Add(-a.svc.Sys.Snapshot().AuditKeep)); err != nil {
+		a.log.Warn("prune policy checks", "err", err)
+	}
 	if _, err := a.svc.Store.PruneSnapshotRuns(ctx, now.Add(-a.svc.Sys.Snapshot().AuditKeep)); err != nil {
 		a.log.Warn("prune snapshot runs", "err", err)
 	}

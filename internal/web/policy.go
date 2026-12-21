@@ -43,13 +43,6 @@ type PolicyReport struct {
 	// Outcomes is the one evaluation of Rules over Devices (policy.Outcomes);
 	// Findings are its Deviate and Unknown entries.
 	Outcomes []policy.Outcome
-	// LiveThrottled is true when the live check was rate limited and
-	// answered from recent reads only.
-	LiveThrottled bool
-	// Cooldown holds the devices a live check did not read again because every setting the rules judge on
-	// them was read less than five minutes ago (#989), each with the time its next read is possible. It is
-	// set by Report with live true only.
-	Cooldown map[model.DeviceID]time.Time
 	// HasBackup is true for a device that has at least one stored backup of any kind (decoded, dump, snapshot).
 	// It is filled only for devices with an Unknown outcome, to tell "no backup yet" from "the backup cannot
 	// answer this setting" in the rule page's Source cell (#1240); a device that is absent has no backup.
@@ -57,10 +50,11 @@ type PolicyReport struct {
 }
 
 // PolicyService builds the report from live values (read in the background,
-// announced over MQTT, or read now when live is true) with backups as the
+// by the on-demand check, or announced over MQTT) with backups as the
 // fallback for settings that have no live value.
 type PolicyService interface {
-	Report(ctx context.Context, actor string, live bool) (PolicyReport, error)
+	// Report judges the saved rules. It never talks to a device.
+	Report(ctx context.Context) (PolicyReport, error)
 	// Evaluate judges the given rules (a draft, not the saved ones) from cached
 	// live values and backups. It never talks to a device.
 	Evaluate(ctx context.Context, rules []policy.Rule) (PolicyReport, error)
@@ -101,20 +95,19 @@ func (h *handler) registerPolicy(route func(string, func(http.Handler) http.Hand
 	route("GET "+policyPath, op, func(w http.ResponseWriter, r *http.Request) {
 		h.policyRender(w, r, http.StatusOK, policyOpts{})
 	})
-	route("POST "+policyPath+"/live", op, h.liveCheck)
+	h.registerPolicyCheck(route, op)
 }
 
 // policyOpts says what the overview shows beyond the saved state: a banner for a refused list
-// change, a live check just run.
+// change.
 type policyOpts struct {
-	live   bool
 	banner string
 }
 
 // liveLine is the live check of the summary: idle, paused or failed.
 type liveLine struct {
-	State string // "idle", "paused", "failed"
-	Value string // the big word: "Every 1 h", "Paused", "Failed"
+	State string // "idle", "running", "paused", "failed"
+	Value string // the big word: "Every 1 h", "Checking", "Paused", "Failed"
 	Tone  ui.Tone
 	Sub   string // idle and failed: the line under it
 	// Paused: "Live check paused by <PausedBy> at <PausedAt>"; Shown is when the newest live value was read, which the
@@ -201,18 +194,18 @@ func (h *handler) policyRender(w http.ResponseWriter, r *http.Request, status in
 			}
 		}
 	}
-	if o.live && p.Head.Line != nil && p.Head.Line.State != "failed" {
-		v.Flash = "Live check finished · " + deviateText(p.Head.Fleet.Deviating)
+	if f := liveTabFlash(r.URL.Query().Get("ok"), p.Head); f != "" {
+		v.Flash = f
 	}
 	h.show(w, r, status, "policy", v, policyPage(p))
 }
 
-// policyData builds the overview. A failed report (the live check could not run) still shows the
+// policyData builds the overview. A failed report still shows the
 // rules: the live-check tile says what failed and offers "Retry now".
 func (h *handler) policyData(r *http.Request, v view, o policyOpts) (policyView, error) {
 	ctx := r.Context()
 	p := policyView{Base: v.Base, CSRF: v.CSRF, Admin: v.IsAdmin, Banner: o.banner}
-	rep, repErr := h.d.Policy.Report(ctx, actor(r), o.live)
+	rep, repErr := h.d.Policy.Report(ctx)
 	st, err := h.d.PolicyRules.State(ctx)
 	if err != nil {
 		return p, err
@@ -279,7 +272,7 @@ func (h *handler) policyData(r *http.Request, v view, o policyOpts) (policyView,
 		p.Rows = append(p.Rows, row)
 	}
 
-	p.Head = h.policyHead(v, rep, repErr)
+	p.Head = h.policyHead(v, rep, repErr, "", r.URL.Query().Get("ok"))
 	p.Head.HasVersions = len(st.History) > 0
 	p.Head.Show = p.HasRules || p.Head.HasVersions
 	p.Head.Counts = true
@@ -468,9 +461,6 @@ func (h *handler) liveLine(rep PolicyReport, repErr error, admin bool) *liveLine
 		parts = append(parts, "just now")
 	default:
 		parts = append(parts, shortDuration(now.Sub(last))+" ago")
-	}
-	if rep.LiveThrottled {
-		parts = append(parts, "the check ran recently, these are its results")
 	}
 	l.Sub = strings.Join(parts, " · ")
 	return l

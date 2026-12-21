@@ -50,7 +50,7 @@ func cooldownEnv(devs ...model.Device) (*policyReporter, *answerReader, time.Tim
 func TestRunNowReadsADeviceAnUnrelatedReadLeftWithoutAJudgedValue(t *testing.T) {
 	p, rd, now := cooldownEnv()
 	p.vals.put(1, map[string]string{"PowerOnState": "3"}, now.Add(-time.Minute))
-	rep, err := p.Report(t.Context(), "alice", true)
+	rep, err := checkNow(t, p, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -71,7 +71,7 @@ func TestRunNowPartialReadsDoNotPushTheCheckBack(t *testing.T) {
 	p, rd, now := cooldownEnv()
 	p.vals.put(1, map[string]string{"SaveData": "0", "PowerOnState": "3"}, now.Add(-6*time.Minute))
 	p.vals.put(1, map[string]string{"PowerOnState": "3"}, now.Add(-time.Minute))
-	rep, _ := p.Report(t.Context(), "alice", true)
+	rep, _ := checkNow(t, p, "alice")
 	if rd.reads() != 1 {
 		t.Fatalf("SaveData is 6 min old: the device is read, %d reads", rd.reads())
 	}
@@ -92,7 +92,7 @@ func TestRunNowHoldsBackACompleteRecentReadAndSaysUntilWhen(t *testing.T) {
 		policy.Rule{ID: "r-off", Command: "SetOption2", Want: "0", Disabled: true},
 		policy.Rule{ID: "r-reset", Command: "Reset", Want: "0"},
 	)
-	rep, _ := p.Report(t.Context(), "alice", true)
+	rep, _ := checkNow(t, p, "alice")
 	if rd.reads() != 0 {
 		t.Fatalf("a complete read 2 min ago holds the check back: %d reads", rd.reads())
 	}
@@ -109,7 +109,7 @@ func TestRunNowHoldsBackACompleteRecentReadAndSaysUntilWhen(t *testing.T) {
 func TestRunNowReadsAgainWhenAJudgedSettingHasNoValue(t *testing.T) {
 	p, rd, now := cooldownEnv()
 	p.vals.put(1, map[string]string{"SaveData": "0"}, now.Add(-time.Minute))
-	rep, _ := p.Report(t.Context(), "alice", true)
+	rep, _ := checkNow(t, p, "alice")
 	if rd.reads() != 1 || len(rep.Cooldown) != 0 {
 		t.Fatalf("PowerOnState has no value: reads %d, held %v", rd.reads(), rep.Cooldown)
 	}
@@ -121,7 +121,7 @@ func TestRunNowDeviceNoRuleJudgesKeepsTheNewestReadAsAnchor(t *testing.T) {
 	p, rd, now := cooldownEnv(model.Device{ID: 1, Name: "kitchen"})
 	p.rules = []policy.Rule{{ID: "r-other", Command: "SaveData", Want: "0", Devices: []string{"attic"}}}
 	p.vals.put(1, map[string]string{"Other": "x"}, now.Add(-time.Minute))
-	rep, _ := p.Report(t.Context(), "alice", true)
+	rep, _ := checkNow(t, p, "alice")
 	if rd.reads() != 0 || !rep.Cooldown[1].Equal(now.Add(4*time.Minute)) {
 		t.Fatalf("reads %d, held %v", rd.reads(), rep.Cooldown)
 	}
@@ -137,7 +137,7 @@ func TestRunNowNeverListsLimitedOrSkippedDevicesAsHeld(t *testing.T) {
 	for _, id := range []model.DeviceID{1, 2} {
 		p.vals.put(id, map[string]string{"SaveData": "0", "PowerOnState": "3"}, now.Add(-time.Minute))
 	}
-	rep, _ := p.Report(t.Context(), "alice", true)
+	rep, _ := checkNow(t, p, "alice")
 	if len(rep.Cooldown) != 0 {
 		t.Errorf("held %v", rep.Cooldown)
 	}

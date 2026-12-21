@@ -187,7 +187,7 @@ func TestReportFindingsAreTheOutcomes(t *testing.T) {
 	env := newReadEnv(t, fakeBackupSvc{})
 	env.rep.rules = []policy.Rule{{Command: "TelePeriod", Want: "300"}}
 	env.rep.vals.put(1, map[string]string{"TelePeriod": "60"}, env.rep.clock())
-	rep, err := env.rep.Report(t.Context(), "alice", false)
+	rep, err := env.rep.Report(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}

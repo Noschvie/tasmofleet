@@ -31,7 +31,7 @@ func TestPolicyReadsSkipSafebootAndMinimalAndResume(t *testing.T) {
 	// a value read before the device fell back to safeboot must not judge it now
 	rep.vals.put(2, map[string]string{"SaveData": "1"}, now.Add(-time.Hour))
 
-	if throttled, _ := rep.refresh(t.Context(), "x", devs); throttled {
+	if r, _ := checkNow(t, rep, "x"); r.LiveThrottled {
 		t.Fatal("the first on-demand run must not be throttled")
 	}
 	if _, asked := rd.asked[1]; !asked {
@@ -43,7 +43,7 @@ func TestPolicyReadsSkipSafebootAndMinimalAndResume(t *testing.T) {
 		}
 	}
 
-	r, err := rep.Report(t.Context(), "x", false)
+	r, err := rep.Report(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -80,7 +80,7 @@ func TestPolicyReadsSkipSafebootAndMinimalAndResume(t *testing.T) {
 	if keys := rd.asked[2]; len(keys) == 0 {
 		t.Error("a device that reports regular firmware must be read again")
 	}
-	r, _ = rep.Report(t.Context(), "x", false)
+	r, _ = rep.Report(t.Context())
 	for _, o := range r.Outcomes {
 		if o.DeviceID == 2 && o.Kind != policy.OutcomeMatch {
 			t.Errorf("after the read the device is judged, got kind %v", o.Kind)

@@ -194,7 +194,7 @@ func TestPolicyDeviationsFilters(t *testing.T) {
 
 type devFailingPolicy struct{ fakePolicy }
 
-func (devFailingPolicy) Report(context.Context, string, bool) (PolicyReport, error) {
+func (devFailingPolicy) Report(context.Context) (PolicyReport, error) {
 	return PolicyReport{}, errors.New("probe failed")
 }
 

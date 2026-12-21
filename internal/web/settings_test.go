@@ -400,12 +400,12 @@ func (noEval) ReadValue(context.Context, string, model.DeviceID, string) (string
 
 type fakePolicy struct {
 	noEval
-	rep  PolicyReport
-	live []bool
+	rep   PolicyReport
+	calls int
 }
 
-func (f *fakePolicy) Report(_ context.Context, _ string, live bool) (PolicyReport, error) {
-	f.live = append(f.live, live)
+func (f *fakePolicy) Report(context.Context) (PolicyReport, error) {
+	f.calls++
 	return f.rep, nil
 }
 
@@ -446,9 +446,6 @@ func TestPolicyPage(t *testing.T) {
 	}
 	if strings.Contains(body, "attic") || strings.Contains(body, "cellar") {
 		t.Error("only the deviating kitchen is named; the matching attic and the unjudged cellar are not")
-	}
-	if _, _ = e.do(t, "POST", "/policy/live", "operator", url.Values{"csrf": {"tok"}}); len(fp.live) != 2 || fp.live[0] || !fp.live[1] {
-		t.Errorf("live flags %v", fp.live)
 	}
 	if resp, _ := e.do(t, "GET", "/policy", "", nil); resp.StatusCode != 401 {
 		t.Errorf("anonymous: %d", resp.StatusCode)

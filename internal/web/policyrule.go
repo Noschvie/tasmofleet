@@ -359,11 +359,7 @@ type rulePageView struct {
 	Delete     confirmWords  // what the delete dialog says
 	History    []ruleHistRow // the versions that touched this rule, newest first
 
-	// Cooldown: Check now left devices of this rule alone because they were read recently (#989); CooldownUntil
-	// is when the last of them can be read again (zero: the URL carried no valid time), Now the page's clock.
-	Cooldown      bool
-	CooldownUntil time.Time
-	Now           time.Time
+	Check ruleCheckView // the live check: running, or what its cooldown left out
 }
 
 // rulePage is GET /policy/rules/{id}.
@@ -382,14 +378,8 @@ func (h *handler) rulePage(w http.ResponseWriter, r *http.Request) {
 
 // ruleFlashes are the confirmations that come back to a rule page.
 func ruleFlash(ok string) string {
-	if ok == "checked" || ok == "cooldown" {
-		return "Live check finished"
-	}
-	if ok == "throttled" {
-		return "Live check rate-limited, try again in a moment"
-	}
-	if ok == "checkfailed" {
-		return "The live check could not run"
+	if f := liveFlash(ok); f != "" {
+		return f
 	}
 	return policyFlashes[ok]
 }
@@ -460,9 +450,13 @@ func (h *handler) rulePageRender(w http.ResponseWriter, r *http.Request, status 
 	if strings.HasPrefix(o.Banner, "Nothing changed") {
 		p.BannerTone = ui.ToneAccent
 	}
-	if ok == "cooldown" && !draft {
-		p.Cooldown, p.Now = true, h.d.Clock.Now()
-		p.CooldownUntil = cooldownParam(r, p.Now)
+	if !draft {
+		p.Check = ruleCheckView{Base: v.Base, CSRF: v.CSRF, Run: h.liveRun(v.Base, "rule", o.ID), Now: h.d.Clock.Now()}
+		if ok == "checked" {
+			if rep, err := h.d.Policy.Report(r.Context()); err == nil { // a failed report only leaves the note out
+				p.Check.Until = heldUntil(h.liveStatus().Held, rep, o.ID, p.Check.Now)
+			}
+		}
 	}
 	p.Line = ruleLine(spec, draft, src.Version)
 	p.Scope = newScopeSummary(spec, stat)
@@ -965,74 +959,4 @@ func (h *handler) ruleNewRender(w http.ResponseWriter, r *http.Request, status i
 		p.Devices = append(p.Devices, copyDevice{ID: int64(d.ID), Name: d.Name, Sel: int64(d.ID) == o.CopyDevice})
 	}
 	h.show(w, r, status, "policynewrule", v, newRulePage(p))
-}
-
-// liveCheck is POST /policy/live: the fleet's live check. A rule page asks for it with its id
-// (rule=<id>) and comes back to that page; without a rule the policy page shows the result.
-func (h *handler) liveCheck(w http.ResponseWriter, r *http.Request) {
-	limitBody(w, r)
-	if err := r.ParseForm(); err != nil {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	id := r.PostForm.Get("rule")
-	if id == "" {
-		if r.PostForm.Get("back") == "deviations" {
-			h.devRender(w, r, http.StatusOK, true)
-			return
-		}
-		if r.PostForm.Get("back") == "history" {
-			h.historyRender(w, r, true)
-			return
-		}
-		h.policyRender(w, r, http.StatusOK, policyOpts{live: true})
-		return
-	}
-	if !policy.RuleIDRe.MatchString(id) {
-		http.Error(w, "bad request", http.StatusBadRequest)
-		return
-	}
-	done := "checked"
-	switch rep, err := h.d.Policy.Report(r.Context(), actor(r), true); {
-	case err != nil:
-		h.log.WarnContext(r.Context(), "policy live check failed", "err", err)
-		done = "checkfailed"
-	case rep.LiveThrottled:
-		done = "throttled" // the check ran a moment ago: these are its results
-	default:
-		if until := ruleCooldownUntil(rep, id); !until.IsZero() {
-			done = "cooldown&until=" + strconv.FormatInt(until.Unix(), 10)
-		}
-	}
-	redirect(w, r, rulesPath+"/"+id+"?ok="+done)
-}
-
-// ruleCooldownUntil is the time the last of the devices the rule judges, and the cooldown held back, can be read
-// again; zero when the cooldown held none of them. A device the rule does not judge (out of scope, excepted,
-// shadowed) says nothing about the rule's result (#989).
-func ruleCooldownUntil(rep PolicyReport, ruleID string) time.Time {
-	var last time.Time
-	for _, o := range rep.Outcomes {
-		if o.RuleID != ruleID || o.Kind == policy.OutcomeExcepted || o.Kind == policy.OutcomeShadowed {
-			continue
-		}
-		if at, ok := rep.Cooldown[o.DeviceID]; ok && at.After(last) {
-			last = at
-		}
-	}
-	return last
-}
-
-// cooldownParam is the until= of a rule page after a Check now the cooldown held back: the display time, or zero
-// when it is not a Unix time within the next cooldown from now. It changes what the page shows, nothing else.
-func cooldownParam(r *http.Request, now time.Time) time.Time {
-	n, err := strconv.ParseInt(r.URL.Query().Get("until"), 10, 64)
-	if err != nil {
-		return time.Time{}
-	}
-	at := time.Unix(n, 0)
-	if at.Before(now) || at.After(now.Add(LiveDeviceCooldown)) {
-		return time.Time{}
-	}
-	return at
 }

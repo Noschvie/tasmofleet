@@ -42,6 +42,7 @@ func (a *runtime) setupSettings() error {
 	var err error
 	a.importLegacyPolicy()
 	a.policy = rep
+	a.policyCheck = &policyCheckJob{rep: rep, store: a.svc.Store, ctx: a.bgContext, spawn: a.goBG}
 	a.fixer = &policy.Fixer{Client: a.svc.Client, Reader: a.settings, Stop: a.bgContext}
 	a.templates = templates.New(templates.Options{Devices: fwDevices{a.svc.Store, a.fw}, Client: a.svc.Client, Backups: a.backups, Settings: a.settings,
 		Health: func(id model.DeviceID) model.Health {
@@ -88,15 +89,9 @@ type keyReader interface {
 
 // policyReporter builds the policy view. Live values are primary: they come
 // from the hourly poller (policyPoller), from MQTT stat messages and from the
-// on-demand check, and each carries the time it was read. A backup value is
+// on-demand check (policyCheckJob), and each carries the time it was read. A backup value is
 // only a fallback for a setting that has no live value, and is labelled with
 // the backup's date.
-//
-// The on-demand check is rate limited: one run at a time, at least liveGap
-// between runs, and a device is not read again within liveDeviceCooldown of a read that delivered a value
-// for every setting its rules judge (see cooldownAnchor): a read of some other setting (an MQTT stat, the
-// Make compliant verify, a read that failed half way) neither holds a check back nor pushes it back (#989).
-// Requests over the limit get the cached values and a notice, never a refusal.
 type policyReporter struct {
 	rmu     sync.RWMutex // guards rules and loaded, which the policy editor and reloadRules replace live
 	rules   []policy.Rule
@@ -116,9 +111,6 @@ type policyReporter struct {
 	verify func(ctx context.Context, d model.Device, read *transport.Trace) error
 
 	vals liveStore
-
-	mu      sync.Mutex // held for a whole on-demand run (single flight)
-	lastRun time.Time
 }
 
 const (
@@ -299,21 +291,14 @@ func (p *policyReporter) Preview(ctx context.Context, rules []policy.Rule) (sysc
 	return res, nil
 }
 
-func (p *policyReporter) Report(ctx context.Context, actor string, live bool) (web.PolicyReport, error) {
+// Report judges the stored rules. It reads no device: the on-demand check is policyCheckJob.
+func (p *policyReporter) Report(ctx context.Context) (web.PolicyReport, error) {
 	devs, err := p.devices.ListDevices(ctx)
 	if err != nil {
 		return web.PolicyReport{}, err
 	}
-	p.reloadRules(ctx) // refresh and evaluate below judge the version the page lists
-	throttled := false
-	var held map[model.DeviceID]time.Time
-	if live {
-		throttled, held = p.refresh(ctx, actor, devs)
-	}
-	rep := p.evaluate(ctx, devs, p.currentRules())
-	rep.LiveThrottled = throttled
-	rep.Cooldown = held
-	return rep, nil
+	p.reloadRules(ctx) // evaluate judges the version the page lists
+	return p.evaluate(ctx, devs, p.currentRules()), nil
 }
 
 // Evaluate judges the given rules (a draft the rule page is editing) from the
@@ -450,47 +435,25 @@ func (p *policyReporter) fromBackup(ctx context.Context, id model.DeviceID) (map
 	return policy.ValuesFromDecoded(data), newest.TakenAt
 }
 
-// refresh is the on-demand live check. It reports whether the rate limit stopped fresh reads, and which devices
-// the per-device cooldown held back, each with the time its next read is possible.
-func (p *policyReporter) refresh(ctx context.Context, actor string, devs []model.Device) (bool, map[model.DeviceID]time.Time) {
-	if !p.mu.TryLock() { // single flight: wait for the run in progress, then use what it read
-		p.mu.Lock()
-		defer p.mu.Unlock()
-		return true, nil
-	}
-	defer p.mu.Unlock()
-	t := p.clock()
-	throttled := !p.lastRun.IsZero() && t.Sub(p.lastRun) < liveGap
-	var fresh []model.Device
-	var held map[model.DeviceID]time.Time
-	if !throttled {
-		rules := p.currentRules() // one snapshot: the editor replaces the rules live
-		for _, d := range devs {
-			if p.skip != nil && p.skip(d.ID) {
-				continue
-			}
-			at := p.cooldownAnchor(d, rules)
-			if at.IsZero() || t.Sub(at) >= liveDeviceCooldown {
-				fresh = append(fresh, d)
-				continue
-			}
-			if !policy.LimitedFirmware(d.Identity.Variant) { // never judged, nothing is sent to it: nothing to say
-				if held == nil {
-					held = map[model.DeviceID]time.Time{}
-				}
-				held[d.ID] = at.Add(liveDeviceCooldown)
-			}
+// dueForCheck splits the devices for an on-demand check at t: those to read, and those the per-device cooldown holds
+// back, each with the time its next read is possible.
+func (p *policyReporter) dueForCheck(devs []model.Device, t time.Time) (fresh []model.Device, held map[model.DeviceID]time.Time) {
+	rules := p.currentRules() // one snapshot: the editor replaces the rules live
+	for _, d := range devs {
+		if policy.LimitedFirmware(d.Identity.Variant) || (p.skip != nil && p.skip(d.ID)) {
+			continue // never judged, or nothing can read it: nothing is sent to it and there is nothing to say
 		}
+		at := p.cooldownAnchor(d, rules)
+		if at.IsZero() || t.Sub(at) >= liveDeviceCooldown {
+			fresh = append(fresh, d)
+			continue
+		}
+		if held == nil {
+			held = map[model.DeviceID]time.Time{}
+		}
+		held[d.ID] = at.Add(liveDeviceCooldown)
 	}
-	if len(fresh) > 0 {
-		p.lastRun = t
-		p.readMany(ctx, fresh, liveParallel)
-	}
-	if p.audit != nil {
-		detail, _ := json.Marshal(map[string]any{"devices_read": len(fresh), "throttled": throttled}) // a plain map always encodes
-		p.audit.Record(ctx, model.AuditEvent{Actor: actor, Action: "policy.live", Target: "fleet", Detail: string(detail)})
-	}
-	return throttled, held
+	return fresh, held
 }
 
 // cooldownAnchor is the time the per-device cooldown counts from: the OLDEST live read among the settings the
@@ -526,20 +489,22 @@ func (p *policyReporter) cooldownAnchor(d model.Device, rules []policy.Rule) tim
 	return oldest
 }
 
-// readMany reads the rule settings of the devices, parallel at a time.
-func (p *policyReporter) readMany(ctx context.Context, devs []model.Device, parallel int) {
+// readMany reads the rule settings of the devices, parallel at a time, and calls done after each with whether the
+// device answered. Once ctx ends no further device is asked.
+func (p *policyReporter) readMany(ctx context.Context, devs []model.Device, parallel int, done func(ok bool)) {
 	var wg sync.WaitGroup
+	defer wg.Wait()
 	sem := make(chan struct{}, parallel)
 	for _, d := range devs {
-		wg.Add(1)
 		sem <- struct{}{}
-		go func() {
-			defer wg.Done()
+		if ctx.Err() != nil {
+			return
+		}
+		wg.Go(func() {
 			defer func() { <-sem }()
-			p.readDevice(ctx, d)
-		}()
+			done(p.readDevice(ctx, d))
+		})
 	}
-	wg.Wait()
 }
 
 // readDevice reads the rule settings of one device with side-effect-free

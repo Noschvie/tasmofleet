@@ -452,7 +452,7 @@ func (h *handler) fixForm(w http.ResponseWriter, r *http.Request) (PolicyReport,
 		http.Error(w, "bad form", http.StatusBadRequest)
 		return PolicyReport{}, false
 	}
-	rep, err := h.d.Policy.Report(r.Context(), actor(r), false)
+	rep, err := h.d.Policy.Report(r.Context())
 	if err != nil {
 		h.fail(w, r, err)
 		return rep, false

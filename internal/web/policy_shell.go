@@ -4,6 +4,7 @@ import (
 	"strconv"
 	"time"
 
+	"github.com/hellwand/tasmofleet/internal/model"
 	"github.com/hellwand/tasmofleet/internal/policy"
 	"github.com/hellwand/tasmofleet/internal/web/ui"
 )
@@ -35,6 +36,7 @@ type policyHead struct {
 	Counts bool
 	Sum    *fleetSum
 	Line   *liveLine
+	Run    *liveRun // the on-demand check while it runs (Line.State "running")
 	Fleet  policy.Fleet
 	Tabs   []ui.Tab
 	// Back: the tab Run now returns to ("" = the overview).
@@ -59,11 +61,11 @@ const cooldownNamed = 5
 // liveCooldownText is the length of the cooldown in words ("5 minutes").
 func liveCooldownText() string { return longDuration(LiveDeviceCooldown) }
 
-// cooldownHolds lists the held devices by the order of the report's devices.
-func cooldownHolds(rep PolicyReport) []cooldownHold {
+// cooldownHolds lists the devices held back until after now by the order of the report's devices.
+func cooldownHolds(rep PolicyReport, held map[model.DeviceID]time.Time, now time.Time) []cooldownHold {
 	var out []cooldownHold
 	for _, d := range rep.Devices {
-		if at, ok := rep.Cooldown[d.ID]; ok {
+		if at, ok := held[d.ID]; ok && at.After(now) {
 			out = append(out, cooldownHold{Name: d.Name, Until: at})
 		}
 	}
@@ -72,9 +74,10 @@ func cooldownHolds(rep PolicyReport) []cooldownHold {
 
 const policySub = "Settings every device should have. You decide when they are applied."
 
-// policyHead builds the shared header from the report of the page.
-func (h *handler) policyHead(v view, rep PolicyReport, repErr error) policyHead {
-	p := policyHead{Base: v.Base, CSRF: v.CSRF, Admin: v.IsAdmin}
+// policyHead builds the shared header from the report of the page. back is the tab as Run now names it ("" = the
+// overview), ok the page's ok=: only the result of a check says what its cooldown left out.
+func (h *handler) policyHead(v view, rep PolicyReport, repErr error, back, ok string) policyHead {
+	p := policyHead{Base: v.Base, CSRF: v.CSRF, Admin: v.IsAdmin, Back: back}
 	if repErr == nil {
 		f := policy.FleetTally(rep.Rules, rep.Devices, rep.Outcomes)
 		p.Fleet = f
@@ -85,8 +88,14 @@ func (h *handler) policyHead(v view, rep PolicyReport, repErr error) policyHead 
 		}
 	}
 	p.Line = h.liveLine(rep, repErr, v.IsAdmin)
-	if repErr == nil {
-		p.Cooldown, p.Now = cooldownHolds(rep), h.d.Clock.Now()
+	if p.Line.State != "failed" {
+		if p.Run = h.liveRun(v.Base, "back", back); p.Run != nil {
+			p.Line.State, p.Line.Value, p.Line.Tone = "running", "Checking", ui.ToneAccent
+		}
+	}
+	if repErr == nil && ok == "checked" {
+		p.Now = h.d.Clock.Now()
+		p.Cooldown = cooldownHolds(rep, h.liveStatus().Held, p.Now)
 		if len(p.Cooldown) > cooldownNamed {
 			p.CooldownMore = len(p.Cooldown) - cooldownNamed
 			p.Cooldown = p.Cooldown[:cooldownNamed]

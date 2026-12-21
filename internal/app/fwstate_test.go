@@ -193,19 +193,17 @@ func TestPolicyReadsFollowTheLiveFirmwareState(t *testing.T) {
 	rep := &policyReporter{rules: []policy.Rule{{Command: "SaveData", Want: "0"}}, reader: rd, backups: fakeBackupSvc{},
 		devices: fwDevices{inner: storeOf{stored}, fw: fw}}
 	fw.set(1, "safeboot", t0.Add(time.Minute))
-	devs, _ := rep.devices.ListDevices(t.Context())
-	rep.refresh(t.Context(), "x", devs)
+	_, _ = checkNow(t, rep, "x")
 	if len(rd.asked) != 0 {
 		t.Fatalf("sent to a device whose INFO1 says safeboot: %v", rd.asked)
 	}
-	r, _ := rep.Report(t.Context(), "x", false)
+	r, _ := rep.Report(t.Context())
 	if len(r.Outcomes) != 1 || r.Outcomes[0].Kind != policy.OutcomeUnknown {
 		t.Errorf("outcomes %+v, want not judged", r.Outcomes)
 	}
 	fw.set(1, "", t0.Add(2*time.Minute))
-	rep.lastRun = time.Time{}
-	devs, _ = rep.devices.ListDevices(t.Context())
-	rep.refresh(t.Context(), "x", devs)
+	delete(testJobs, rep) // past the rate limit
+	_, _ = checkNow(t, rep, "x")
 	if len(rd.asked[1]) == 0 {
 		t.Error("read again as soon as an INFO1 shows regular firmware")
 	}

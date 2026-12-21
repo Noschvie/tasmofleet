@@ -33,7 +33,7 @@ func TestOnDemandPolicyCheckSkipsADeviceNothingCanRead(t *testing.T) {
 		rules: []policy.Rule{{Command: "SaveData", Want: "0"}}, backups: fakeBackupSvc{}, reader: rd,
 		devices: fakeLister(devs), now: time.Now, skip: func(id model.DeviceID) bool { return id == 1 },
 	}
-	rep.refresh(t.Context(), "admin", devs)
+	_, _ = checkNow(t, rep, "admin")
 	if len(rd.read) != 1 || rd.read[0] != 2 {
 		t.Fatalf("read %v, want only device 2", rd.read)
 	}

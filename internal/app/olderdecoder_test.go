@@ -58,7 +58,7 @@ func TestThePolicyPassesOverACopyOfAnOlderDecoder(t *testing.T) {
 	t.Run("findings", func(t *testing.T) {
 		env := newReadEnv(t, svc)
 		env.rep.rules = []policy.Rule{{Command: "TelePeriod", Want: "300"}}
-		rep, err := env.rep.Report(t.Context(), "alice", false)
+		rep, err := env.rep.Report(t.Context())
 		if err != nil {
 			t.Fatal(err)
 		}

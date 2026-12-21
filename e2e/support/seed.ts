@@ -373,10 +373,8 @@ export async function seedDesignV2(page: Page, app: App, env: Devenv, fx: Design
   // The prototype's fleet knows its policy deviations (dashboard tile, "Needs attention", device
   // badges). Ours reads them live: one "Run now" of the policy live check, as an admin would.
   await page.goto(app.url + "/policy");
-  const checked = page.waitForResponse((r) => r.request().method() === "POST" && new URL(r.url()).pathname.endsWith("/policy/live"), { timeout: 120_000 });
   await page.locator("form#live-check").evaluate((f: HTMLFormElement) => f.requestSubmit());
-  expect((await checked).ok(), "policy live check").toBe(true);
-  await page.waitForURL(/\/policy\/live/, { waitUntil: "load" }); // the answer is a page: let it finish before the next navigation
+  await page.waitForURL(/\/policy\?ok=checked/, { waitUntil: "load", timeout: 120_000 }); // the page loads the result by itself
   phase("policy checked");
   await seedFirmwareCache(page, app, fx);
   phase("firmware cache");

@@ -102,7 +102,7 @@ func rulesServiceFor(t *testing.T, p PolicyService) *sysconfig.Rules {
 	var rules []policy.Rule
 	if fp, ok := p.(*fakePolicy); ok {
 		rules = fp.rep.Rules // Report is counted by tests that check how often a page asks for it
-	} else if rep, err := p.Report(context.Background(), "test", false); err == nil {
+	} else if rep, err := p.Report(context.Background()); err == nil {
 		rules = rep.Rules
 	}
 	if len(rules) > 0 {
@@ -154,7 +154,7 @@ func rulesEnvDeps(t *testing.T, deps func(*Deps), tweak ...func(*sysconfig.Rules
 
 type noPolicy struct{ noEval }
 
-func (noPolicy) Report(context.Context, string, bool) (PolicyReport, error) {
+func (noPolicy) Report(context.Context) (PolicyReport, error) {
 	return PolicyReport{}, nil
 }
 

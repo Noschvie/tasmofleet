@@ -605,7 +605,7 @@ func (h *handler) policyOf(r *http.Request, v view, id model.DeviceID) *policyCa
 		return nil
 	}
 	ctx := r.Context()
-	rep, err := h.d.Policy.Report(ctx, actor(r), false)
+	rep, err := h.d.Policy.Report(ctx)
 	if err != nil {
 		h.log.WarnContext(ctx, "device overview: policy report", "err", err)
 		return nil

@@ -94,7 +94,7 @@ func TestPolicyReporterLiveFirstBackupFallback(t *testing.T) {
 		reader: rd, now: func() time.Time { return now },
 	}
 	rep.vals.put(1, map[string]string{"SaveData": "0"}, now.Add(-5*time.Minute))
-	r, err := rep.Report(t.Context(), "alice", false)
+	r, err := rep.Report(t.Context())
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -130,7 +130,7 @@ func TestPolicyReporterLiveFirstBackupFallback(t *testing.T) {
 // so instead of looking like missing data.
 func TestPolicyReportMarksNotReadableLive(t *testing.T) {
 	rep := &policyReporter{rules: []policy.Rule{{Command: "SaveData", Want: "0"}}, devices: fakeLister{{ID: 1, Name: "a"}}, backups: fakeBackupSvc{}}
-	r, _ := rep.Report(t.Context(), "x", false)
+	r, _ := rep.Report(t.Context())
 	if r.NotLive["savedata"] {
 		t.Error("SaveData is readable live through Status")
 	}
@@ -165,21 +165,21 @@ func TestPolicyLiveCheckIsRateLimitedAndAudited(t *testing.T) {
 		devices: fakeLister{{ID: 1, Name: "a"}, {ID: 2, Name: "b"}},
 		backups: fakeBackupSvc{}, reader: rd, audit: aud, now: func() time.Time { return clock },
 	}
-	r, err := rep.Report(t.Context(), "alice", true)
+	r, err := checkNow(t, rep, "alice")
 	if err != nil || rd.calls != 2 || r.LiveThrottled || r.Provenance[1]["savedata"].Kind != "live" {
 		t.Fatalf("first run: calls %d throttled %v err %v", rd.calls, r.LiveThrottled, err)
 	}
 	clock = clock.Add(10 * time.Second)
-	r, _ = rep.Report(t.Context(), "alice", true)
+	r, _ = checkNow(t, rep, "alice")
 	if rd.calls != 2 || !r.LiveThrottled || len(r.Findings) != 0 {
 		t.Fatalf("second run must use the cache: calls %d throttled %v", rd.calls, r.LiveThrottled)
 	}
 	clock = clock.Add(2 * time.Minute) // past the global gap, inside the device cooldown
-	if _, _ = rep.Report(t.Context(), "alice", true); rd.calls != 2 {
+	if _, _ = checkNow(t, rep, "alice"); rd.calls != 2 {
 		t.Fatalf("per-device cooldown: calls %d", rd.calls)
 	}
 	clock = clock.Add(10 * time.Minute)
-	if _, _ = rep.Report(t.Context(), "alice", true); rd.calls != 4 {
+	if _, _ = checkNow(t, rep, "alice"); rd.calls != 4 {
 		t.Fatalf("after the cooldown the devices are read again: calls %d", rd.calls)
 	}
 	if len(aud.events) != 4 || aud.events[0].Action != "policy.live" || aud.events[0].Actor != "alice" {

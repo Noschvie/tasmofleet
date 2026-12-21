@@ -357,8 +357,8 @@ func TestLiveRefreshReadsThePolicyReportOnce(t *testing.T) {
 	fp := &fakePolicy{rep: PolicyReport{Rules: []policy.Rule{{Command: "TelePeriod", Want: "300"}}}}
 	e := setupWith(t, func(d *Deps) { d.Policy = fp })
 	e.do(t, "GET", "/devices/1/live", "operator", nil)
-	if len(fp.live) != 1 || fp.live[0] {
-		t.Fatalf("report calls %v: one, stored values only (live=false)", fp.live)
+	if fp.calls != 1 {
+		t.Fatalf("%d report calls, want one", fp.calls)
 	}
 }
 

@@ -357,7 +357,7 @@ func (h *handler) devicesPageData(r *http.Request, v view) (devicesPage, error) 
 	if len(locs) < 2 { // one place is no grouping: the select is not offered, and an old link does not travel on
 		f.Group = ""
 	}
-	facts := h.fleetFacts(r.Context(), actor(r))
+	facts := h.fleetFacts(r.Context())
 	facts.annotate(rows)
 	h.annotateStability(r.Context(), rows)
 	if err := h.annotateBackups(r.Context(), rows); err != nil {

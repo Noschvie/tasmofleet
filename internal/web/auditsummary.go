@@ -42,7 +42,7 @@ var auditLabels = map[string]string{ //nolint:gosec // G101: words for action ke
 	"device.power": "Power", "device.create": "Add device", "device.update": "Edit device",
 	"device.delete": "Delete device", "device.upsert": "Device seen", "settings.set": "Device setting",
 	"location.create": "Add location", "location.rename": "Rename location", "location.update": "Edit location", "location.delete": "Delete location",
-	"policy.live": "Policy check", "policy.live.pause": "Pause policy check", "policy.live.resume": "Resume policy check", "policy.fix.start": "Make compliant", "policy.fix": "Make compliant (device)", "policy.rules.save": "Save policy rules", "policy.rules.revert": "Revert policy rules",
+	"policy.live": "Policy check", "policy.live.cancel": "Cancel policy check", "policy.live.pause": "Pause policy check", "policy.live.resume": "Resume policy check", "policy.fix.start": "Make compliant", "policy.fix": "Make compliant (device)", "policy.rules.save": "Save policy rules", "policy.rules.revert": "Revert policy rules",
 	"sysconfig.update": "System settings", "sysconfig.reset": "Settings reset", "sysconfig.mqtt_test": "MQTT test", "sysconfig.sso_test": "SSO check", "account.sessions.end": "End sessions", "sysconfig.env_import": "Settings from environment",
 	"snapshot.download": "Database snapshot download", "snapshot.scheduled": "Database snapshot", "snapshot.delete": "Database snapshot deleted", "snapshot.create": "Database snapshot created",
 	"restore.start": "Restore", "restore.finish": "Restore finished", "restore.download": "Restore download",

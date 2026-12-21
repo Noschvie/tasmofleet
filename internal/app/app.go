@@ -138,6 +138,7 @@ type runtime struct {
 	settings        *settings.Manager
 	policy          web.PolicyService
 	policyLive      *policyReporter
+	policyCheck     *policyCheckJob
 	livePause       *sysconfig.LivePause // Pause / Resume of the background policy reads
 	fixer           *policy.Fixer        // "Make compliant": sends and reads back; nil until setupSettings ran
 	templates       *templates.Manager   // the GPIO templates tab and its apply job (#327); nil until setupSettings ran
@@ -915,6 +916,9 @@ func (a *runtime) webDeps(guard web.Guard) web.Deps {
 		deps.Settings = lockedSettings{SettingsService: s, g: g, onBroker: a.brokerHost.later}
 	}
 	deps.Policy = a.policy
+	if a.policyCheck != nil {
+		deps.PolicyCheck = a.policyCheck
+	}
 	deps.Import = a.svc.Importer()
 	deps.Discovery = a.discovery
 	deps.SysConfig = a.svc.Sys

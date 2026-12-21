@@ -335,7 +335,7 @@ func (h *handler) policyWants(r *http.Request, id model.DeviceID) map[string]str
 	if h.d.Policy == nil || h.simpleMode(r) { // Simple mode (#1051): no "Policy expects" hint
 		return nil
 	}
-	rep, err := h.d.Policy.Report(r.Context(), actor(r), false)
+	rep, err := h.d.Policy.Report(r.Context())
 	if err != nil {
 		h.log.WarnContext(r.Context(), "device settings: policy report", "err", err)
 		return nil

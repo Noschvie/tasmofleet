@@ -74,7 +74,7 @@ func (h *handler) dashboard(w http.ResponseWriter, r *http.Request) {
 	v := h.view(r, "Dashboard", "dashboard", nil)
 	v.EventSeq = seq
 	v.Live = true // the body reloads on state changes (TestDashboardIsLive)
-	facts := h.fleetFacts(r.Context(), actor(r))
+	facts := h.fleetFacts(r.Context())
 	facts.annotate(rows)
 	h.annotateStability(r.Context(), rows)
 	_, hasUsage := h.d.Backups.(BackupStorage)

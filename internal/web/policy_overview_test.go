@@ -271,7 +271,7 @@ func TestPolicyOverviewHintNamesTheMenuAndTheHandle(t *testing.T) {
 // stored rule (r2) never reaches the evaluation.
 type validOnlyPolicy struct{ noEval }
 
-func (validOnlyPolicy) Report(context.Context, string, bool) (PolicyReport, error) {
+func (validOnlyPolicy) Report(context.Context) (PolicyReport, error) {
 	rules := []policy.Rule{{ID: "r1", Name: "A", Command: "SaveData", Want: "0"}, {ID: "r3", Name: "C", Command: "Timezone", Want: "99"}}
 	return PolicyReport{
 		Rules:   rules,

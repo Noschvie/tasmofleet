@@ -80,10 +80,22 @@ func runCounts(r model.BackupRun) string {
 	return fmt.Sprintf("%d\u00a0backed\u00a0up", r.OK)
 }
 
-// mergeRuns puts the stored runs into the Activity history by their start. at holds each row's instant, the one
-// the row shows. The job rows keep their order (by batch id): a run goes before the first row that began before it.
-// With a device (not 0) only the runs that held it are listed, each with that device's own result, as its jobs are.
+// mergeRuns puts the stored runs and the finished policy checks (#1715) into the Activity history by their start. at
+// holds each row's instant, the one the row shows. The job rows keep their order (by batch id): a run goes before the
+// first row that began before it. With a device (not 0) only the runs that held it are listed, each with that device's
+// own result, as its jobs are; a policy check keeps no list of its devices, so it is on the fleet's list only.
 func (h *handler) mergeRuns(ctx context.Context, rows []txHistRow, at []time.Time, device model.DeviceID, base string, now time.Time) ([]txHistRow, error) {
+	if h.d.PolicyCheck != nil && device == 0 {
+		checks, err := h.d.PolicyCheck.List(ctx, checksLimit)
+		if err != nil {
+			return nil, err
+		}
+		add, addAt := make([]txHistRow, len(checks)), make([]time.Time, len(checks))
+		for i, c := range checks {
+			add[i], addAt[i] = h.checkRow(c, base, now), c.StartedAt
+		}
+		rows, at = mergeHist(rows, at, add, addAt)
+	}
 	if !h.runsOn() {
 		return rows, nil
 	}
@@ -91,13 +103,8 @@ func (h *handler) mergeRuns(ctx context.Context, rows []txHistRow, at []time.Tim
 	if err != nil {
 		return nil, err
 	}
-	out := make([]txHistRow, 0, len(rows)+len(runs))
-	i := 0
-	for _, run := range runs {
-		for i < len(rows) && !at[i].Before(run.StartedAt) {
-			out = append(out, rows[i])
-			i++
-		}
+	add, addAt := make([]txHistRow, len(runs)), make([]time.Time, len(runs))
+	for i, run := range runs {
 		row := txHistRow{ID: runTxID(run.ID), Title: runTitle(run), Devices: runCounts(run),
 			By: runByWords, When: ui.StampRelativeText(now, run.StartedAt), At: run.StartedAt.Format(time.RFC3339), Href: base + runPath(run.ID)}
 		row.Result, row.Tone = runResult(run)
@@ -105,9 +112,24 @@ func (h *handler) mergeRuns(ctx context.Context, rows []txHistRow, at []time.Tim
 			row.Devices = plural(1, "device")
 			row.Result, row.Tone, _ = itemResult(run.Items[0].Outcome)
 		}
-		out = append(out, row)
+		add[i], addAt[i] = row, run.StartedAt
 	}
-	return append(out, rows[i:]...), nil
+	rows, _ = mergeHist(rows, at, add, addAt)
+	return rows, nil
+}
+
+// mergeHist puts the rows of add, newest first, into rows by their instants.
+func mergeHist(rows []txHistRow, at []time.Time, add []txHistRow, addAt []time.Time) ([]txHistRow, []time.Time) {
+	out, outAt := make([]txHistRow, 0, len(rows)+len(add)), make([]time.Time, 0, len(rows)+len(add))
+	i := 0
+	for k, row := range add {
+		for i < len(rows) && !at[i].Before(addAt[k]) {
+			out, outAt = append(out, rows[i]), append(outAt, at[i])
+			i++
+		}
+		out, outAt = append(out, row), append(outAt, addAt[k])
+	}
+	return append(out, rows[i:]...), append(outAt, at[i:]...)
 }
 
 // runPage is GET /devices/backups/runs/{id}: one stored run, its devices as the bulk result lists them.

@@ -75,7 +75,7 @@ func TestRunNowJudgesARuleImportedByTheCLIWhileTheServerRuns(t *testing.T) {
 	rep, svc, rd, now := reloadEnv(t)
 	importRules(t, svc, `[`+ruleSaveData+`,`+ruleSetOption21+`]`)
 
-	r, err := rep.Report(t.Context(), "alice", true)
+	r, err := checkNow(t, rep, "alice")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -127,7 +127,7 @@ func TestPolicyPollerStopsReadingARuleRemovedByTheCLI(t *testing.T) {
 func TestReportKeepsTheLastLoadedRulesWhenTheStoreFails(t *testing.T) {
 	rep, svc, rd, _ := reloadEnv(t)
 	importRules(t, svc, `[`+ruleSaveData+`,`+ruleSetOption21+`]`)
-	if _, err := rep.Report(t.Context(), "alice", false); err != nil { // any page view loads B
+	if _, err := rep.Report(t.Context()); err != nil { // any page view loads B
 		t.Fatal(err)
 	}
 	inner := rep.load
@@ -139,7 +139,7 @@ func TestReportKeepsTheLastLoadedRulesWhenTheStoreFails(t *testing.T) {
 		return inner(ctx)
 	}
 	rep.vals.put(1, map[string]string{"SaveData": "0"}, time.Time{}) // no longer fresh: the device is read
-	if _, err := rep.Report(t.Context(), "alice", true); err != nil {
+	if _, err := checkNow(t, rep, "alice"); err != nil {
 		t.Fatal(err)
 	}
 	if !rd.askedFor("SetOption21") {
@@ -147,7 +147,7 @@ func TestReportKeepsTheLastLoadedRulesWhenTheStoreFails(t *testing.T) {
 	}
 	down = false
 	importRules(t, svc, `[`+ruleSaveData+`]`)
-	if _, err := rep.Report(t.Context(), "alice", false); err != nil {
+	if _, err := rep.Report(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if cmds := ruleCommands(rep.currentRules()); !slices.Equal(cmds, []string{"SaveData"}) {
@@ -163,7 +163,7 @@ func TestReloadJudgesTheValidRulesOfAVersionWithAnInvalidOne(t *testing.T) {
 		Rules: `[{"command":"SaveData","want":"0"},{"command":"MqttPassword","want":"x"},{"command":"SetOption21","want":"0"}]`}); err != nil {
 		t.Fatal(err)
 	}
-	if _, err := rep.Report(t.Context(), "alice", false); err != nil {
+	if _, err := rep.Report(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if cmds := ruleCommands(rep.currentRules()); !slices.Equal(cmds, []string{"SaveData", "SetOption21"}) {
@@ -189,7 +189,7 @@ func TestSetupSettingsLoadsTheStoredRulesAtStartAndReloadsAVersionTheCLIStores(t
 	}
 
 	importRules(t, svc, `[`+ruleSaveData+`,`+ruleSetOption21+`]`) // the CLI path: the server is not told
-	if _, err := a.policyLive.Report(t.Context(), "alice", false); err != nil {
+	if _, err := a.policyLive.Report(t.Context()); err != nil {
 		t.Fatal(err)
 	}
 	if got := a.policyLive.currentRules(); len(got) != 2 || got[1].Command != "SetOption21" {

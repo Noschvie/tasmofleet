@@ -107,11 +107,6 @@ func (h *handler) allVersions(ctx context.Context) ([]store.PolicyRuleVersion, e
 // policyHistory is GET /policy/history. ?v=ID picks the version whose changes the right card
 // shows (an unknown one is a 404, the page that holds it is shown), ?before=ID pages.
 func (h *handler) policyHistory(w http.ResponseWriter, r *http.Request) {
-	h.historyRender(w, r, false)
-}
-
-// historyRender writes the tab; live runs the fleet check first (Run now on this tab).
-func (h *handler) historyRender(w http.ResponseWriter, r *http.Request, live bool) {
 	ctx := r.Context()
 	q := r.URL.Query()
 	var pick, before int64
@@ -169,13 +164,10 @@ func (h *handler) historyRender(w http.ResponseWriter, r *http.Request, live boo
 		h.fail(w, r, err)
 		return
 	}
-	rep, repErr := h.d.Policy.Report(ctx, actor(r), live)
+	rep, repErr := h.d.Policy.Report(ctx)
 	p := policyHistoryView{Base: v.Base, CSRF: v.CSRF, Admin: v.IsAdmin}
-	p.Head = h.policyHead(v, rep, repErr)
+	p.Head = h.policyHead(v, rep, repErr, "", "")
 	p.Head.Show = true
-	if live && p.Head.Line != nil && p.Head.Line.State != "failed" {
-		v.Flash = "Live check finished · " + deviateText(p.Head.Fleet.Deviating)
-	}
 	p.Head.Tabs = h.policyTabs(v.Base, "history", len(st.Specs), p.Head.Fleet.Deviating)
 
 	cursor := ""

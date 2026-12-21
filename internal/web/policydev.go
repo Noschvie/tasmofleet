@@ -24,7 +24,7 @@ func (h *handler) registerPolicyDev(route func(string, func(http.Handler) http.H
 		return
 	}
 	route("GET "+policyDevPath, op, func(w http.ResponseWriter, r *http.Request) {
-		h.devRender(w, r, http.StatusOK, false)
+		h.devRender(w, r, http.StatusOK)
 	})
 }
 
@@ -72,11 +72,11 @@ type devView struct {
 	Firmware     []devChip // unjudged: safeboot or minimal firmware, nothing is sent to them (#558)
 }
 
-// devRender writes the tab. live: run the live check first (the Run now button of this tab).
-func (h *handler) devRender(w http.ResponseWriter, r *http.Request, status int, live bool) {
+// devRender writes the tab.
+func (h *handler) devRender(w http.ResponseWriter, r *http.Request, status int) {
 	ctx := r.Context()
 	v := h.view(r, "Policy", "policy", nil)
-	rep, repErr := h.d.Policy.Report(ctx, actor(r), live)
+	rep, repErr := h.d.Policy.Report(ctx)
 
 	st, err := h.d.PolicyRules.State(ctx)
 	if err != nil {
@@ -92,17 +92,16 @@ func (h *handler) devRender(w http.ResponseWriter, r *http.Request, status int, 
 	}
 	p.Q = strings.TrimSpace(r.URL.Query().Get("q"))
 
-	p.Head = h.policyHead(v, rep, repErr)
+	p.Head = h.policyHead(v, rep, repErr, "deviations", r.URL.Query().Get("ok"))
 	p.Head.HasVersions = len(st.History) > 0
 	p.Head.Show = len(st.Specs) > 0 || p.Head.HasVersions
 	p.Head.Counts = true
-	p.Head.Back = "deviations"
 	if repErr == nil {
 		h.devFill(&p, rep)
 	}
 	p.Head.Tabs = h.policyTabs(v.Base, "deviations", len(st.Specs), p.Head.Fleet.Deviating)
-	if live && repErr == nil && p.Head.Line != nil && p.Head.Line.State != "failed" {
-		v.Flash = "Live check finished · " + deviateText(p.Head.Fleet.Deviating)
+	if f := liveTabFlash(r.URL.Query().Get("ok"), p.Head); f != "" {
+		v.Flash = f
 	}
 	h.show(w, r, status, "policy_deviations", v, policyDevPage(p))
 }

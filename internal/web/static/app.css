@@ -13918,6 +13918,22 @@ main.bare {
   display: flex;
   gap: var(--sp-6);
 }
+/* the rule page's live check: running with Cancel beside it, or its result in words (#1715) */
+#rule-check > p,
+.pol-check {
+  margin: 0 0 var(--card-gap);
+  font-size: var(--fs-meta);
+  color: var(--color-text-3);
+}
+.pol-check {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-6) var(--sp-12);
+}
+.pol-check > p {
+  margin: 0;
+}
 /* overview: the live-check tile's buttons, the rule table (handle, dragged row, setting column,
    compliance bar beside its numbers) */
 .uempty + .pol-tpls {

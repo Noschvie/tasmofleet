@@ -88,7 +88,7 @@ func TestPollerNeverSendsSideEffectQueries(t *testing.T) {
 		t.Errorf("sent %v", g.sent)
 	}
 	// and a report built from it is compliant, with live provenance
-	r, _ := rep.Report(t.Context(), "x", false)
+	r, _ := rep.Report(t.Context())
 	if len(r.Findings) != 0 {
 		t.Fatalf("%+v", r.Findings)
 	}
@@ -203,7 +203,7 @@ func TestPollerPausedByZeroInterval(t *testing.T) {
 
 // Why (N21): Pause on the policy page must stop the background reads at the
 // next tick, and Resume must restart them, without a restart of the process.
-// The on-demand check (refresh) is not the poller and stays available.
+// The on-demand check is not the poller and stays available.
 func TestPollerHonoursLivePause(t *testing.T) {
 	now := time.Now()
 	rd := &countingReader{}
@@ -226,8 +226,9 @@ func TestPollerHonoursLivePause(t *testing.T) {
 		t.Fatalf("resume must read the due device: %d calls", rd.calls)
 	}
 	paused = true
-	if throttled, _ := rep.refresh(t.Context(), "admin", []model.Device{{ID: 2, Name: "b"}}); throttled || rd.calls != 2 {
-		t.Fatalf("Run now must still read while paused: throttled=%v calls=%d", throttled, rd.calls)
+	rep.devices = fakeLister{{ID: 2, Name: "b"}}
+	if r, _ := checkNow(t, rep, "admin"); r.LiveThrottled || rd.calls != 2 {
+		t.Fatalf("Run now must still read while paused: throttled=%v calls=%d", r.LiveThrottled, rd.calls)
 	}
 }
 
@@ -288,7 +289,7 @@ func TestPollerReadsGenericRulesAndNeverSendsADeniedCommand(t *testing.T) {
 	if strings.Contains(vals["Baudrate"].value, "hunter2") || vals["Baudrate"].value == "" {
 		t.Errorf("credentials in the live value: %q", vals["Baudrate"].value)
 	}
-	r, _ := rep.Report(t.Context(), "x", false)
+	r, _ := rep.Report(t.Context())
 	if len(r.NotLive) != 7 {
 		t.Errorf("the denied rules must be reported as not readable live, got %v", r.NotLive)
 	}

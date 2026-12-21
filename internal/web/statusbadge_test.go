@@ -121,7 +121,7 @@ type shownPolicy struct {
 	read time.Time
 }
 
-func (p shownPolicy) Report(context.Context, string, bool) (PolicyReport, error) {
+func (p shownPolicy) Report(context.Context) (PolicyReport, error) {
 	return PolicyReport{
 		Rules:      []policy.Rule{{ID: "r1", Command: "SaveData", Want: "0"}},
 		Devices:    []model.Device{{ID: 1, Name: "kitchen"}},

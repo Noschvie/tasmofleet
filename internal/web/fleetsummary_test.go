@@ -66,7 +66,7 @@ func TestFleetSummaryCountsWhatTheFiltersShow(t *testing.T) {
 		summaryRow(5, model.HealthStale, "14.3.0"),
 		summaryRow(6, model.HealthAuthFailed, "14.2.0"),
 	}
-	facts := h.fleetFacts(context.Background(), "test")
+	facts := h.fleetFacts(context.Background())
 	facts.annotate(rows)
 	s := h.fleetSummaryFor(context.Background(), view{IsAdmin: true}, rows, facts)
 
@@ -112,7 +112,7 @@ func TestFleetSummaryCountsWhatTheFiltersShow(t *testing.T) {
 func TestFleetSummaryWithoutFeedOrPolicy(t *testing.T) {
 	h := &handler{log: slog.New(slog.NewTextHandler(io.Discard, nil)), d: Deps{Firmware: cachedFW{t: t}}}
 	rows := []deviceRow{summaryRow(1, model.HealthOnline, "1.0.0")}
-	facts := h.fleetFacts(context.Background(), "test")
+	facts := h.fleetFacts(context.Background())
 	facts.annotate(rows)
 	s := summarize(rows, facts, nil, false)
 	if s.Latest != "" || s.Outdated != 0 || rows[0].Outdated || s.HasPolicy {

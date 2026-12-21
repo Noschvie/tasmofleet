@@ -107,7 +107,7 @@ func TestPolicyLivePauseNeedsAdmin(t *testing.T) {
 // pausePolicy has one rule, so the page draws its live-check line.
 type pausePolicy struct{ noEval }
 
-func (pausePolicy) Report(context.Context, string, bool) (PolicyReport, error) {
+func (pausePolicy) Report(context.Context) (PolicyReport, error) {
 	return PolicyReport{Rules: []policy.Rule{{ID: "r1", Command: "SaveData", Want: "0"}}}, nil
 }
 
@@ -154,7 +154,7 @@ func TestPolicyLiveLineShowsThePause(t *testing.T) {
 // failingPolicy cannot build its report.
 type failingPolicy struct{ noEval }
 
-func (failingPolicy) Report(context.Context, string, bool) (PolicyReport, error) {
+func (failingPolicy) Report(context.Context) (PolicyReport, error) {
 	return PolicyReport{}, errors.New("the device list could not be read")
 }
 

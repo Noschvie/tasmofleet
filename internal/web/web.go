@@ -204,6 +204,8 @@ type Deps struct {
 	// name and retention, without a record of a scheduled run. Optional: without it the button is absent.
 	SnapshotNow func(ctx context.Context) (snapshot.RunResult, error)
 
+	// PolicyCheck is optional: the on-demand live check (Run now, Check now).
+	PolicyCheck PolicyCheck
 	// PolicyLivePause is optional: Pause / Resume of the automatic policy live check.
 	PolicyLivePause PolicyLivePause
 	Setup           SetupService         // optional: first-run setup

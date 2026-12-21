@@ -397,7 +397,8 @@ still fit half a tile at 320 px.
 The Policy header is no tile row (#1086). Rules and Deviating devices show one summary block under the title (`.pol-sum`, no
 frame): the fleet counts as one sentence ("52 of 60 compliant · 3 deviating · 6 not judged", `policy.FleetTally`, the numbers
 in their tone's `-fg` text colour) and the live check (state, when it ran, Run now, Pause or Resume, Retry now), the state text
-sharing a phone row with the buttons so the rule list starts above 400 px at 375. After a failed live check the counts are left
+sharing a phone row with the buttons so the rule list starts above 400 px at 375. While an on-demand check runs, the state
+reads "Checking · started by adam at 02:28 PM · 3 of 24 devices" in the accent tone and Cancel is the only button (#1715). After a failed live check the counts are left
 out and the state says why. A paused check is in the warn tone with its word, never grey (grey reads as "fine"), and the deviating
 count then says "(values from 02:28 PM)", the time of the newest live reading, so a stale number is marked where it stands. History shows no rule counts at all: "Not judged" is the word of the rules. The GPIO templates are no Policy tab since #1457 (see Navigation: they are a Devices tab, with their own header and no rule counts; their page says "Can’t be compared"), and Import / export (#1088) is a tab of the same shell with no summary and no Deviating badge (it judges no device); its Export and Import cards are full width, and the replace note of the import is a warn banner above the button. The Rules count lives in the tab badge. `shell-css.spec.ts` guards the text contrast of
 the summary in both themes and `policy-overview.spec.ts` the phone height.

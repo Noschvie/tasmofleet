@@ -82,12 +82,12 @@ func TestPolicyPreviewCountsWithPrecedence(t *testing.T) {
 // Why: saved rules must reach the running report without a restart.
 func TestPolicyReporterFollowsNewRules(t *testing.T) {
 	rep := &policyReporter{devices: fakeLister{{ID: 1, Name: "a"}}, backups: fakeBackupSvc{}, reader: &fakeReader{asked: map[model.DeviceID][]string{}}}
-	r, _ := rep.Report(t.Context(), "x", false)
+	r, _ := rep.Report(t.Context())
 	if len(r.Rules) != 0 {
 		t.Fatal("no rules yet")
 	}
 	rep.setRules([]policy.Rule{{Command: "SaveData", Want: "0"}})
-	r, _ = rep.Report(t.Context(), "x", false)
+	r, _ = rep.Report(t.Context())
 	if len(r.Rules) != 1 || len(r.Findings) != 1 {
 		t.Fatalf("%+v", r)
 	}

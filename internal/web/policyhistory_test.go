@@ -255,14 +255,12 @@ func TestPolicyHistoryFoldWithinOneMinuteShowsOneTime(t *testing.T) {
 }
 
 // Why: the History tab has no rule counts and no live check (it is the list of saved versions, not
-// a result: #1086), so an old page whose Run now still posts back=history must land on History with the
-// result in the flash, not on a page that draws a second copy of the header; and the tab row of every page
-// names the same tabs.
-func TestPolicyHistoryRunNowStaysOnTheTab(t *testing.T) {
+// a result: #1086), also while a check runs; and the tab row of every page names the same tabs.
+func TestPolicyHistoryHasNoLiveCheck(t *testing.T) {
 	e, _ := historyEnv(t)
-	r, body := e.do(t, "POST", "/policy/live", "admin", url.Values{"csrf": {"tok"}, "back": {"history"}})
-	if r.StatusCode != 200 || !strings.Contains(body, `id="history"`) || !strings.Contains(body, "Live check finished") {
-		t.Fatalf("run now on the history tab: %d\n%s", r.StatusCode, body)
+	r, body := e.do(t, "GET", "/policy/history", "admin", nil)
+	if r.StatusCode != 200 || !strings.Contains(body, `id="history"`) {
+		t.Fatalf("the history tab: %d\n%s", r.StatusCode, body)
 	}
 	for _, bad := range []string{`class="pol-sum"`, `id="live-tile"`, `class="itiles"`, " compliant", "Not judged"} {
 		if strings.Contains(body, bad) {
