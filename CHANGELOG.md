@@ -4,6 +4,18 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.65.0 "Kõpu" (2026-12-21)
+
+### Added
+
+- **A restore over MQTT also writes the device's files over MQTT when its Tasmota was built with USE_UFILESYS_MQTT, so a device without a reachable web page gets its files back too.** A restore over MQTT writes the files of the backup with `FileUpload` Type 8 when the firmware was built with `USE_UFILESYS_MQTT` and no SD card is mounted; stock firmware gets them over HTTP as before. The confirmation page and the result name the way. A restore over MQTT also no longer waits for a timeout when the device's HTTP is already known to fail (#1066)
+- **You can put a newer decode-config into TasmoFleet's data folder, so backups of a new Tasmota version can be read without waiting for a TasmoFleet release.** An executable `decode-config` in the data folder is used instead of the built-in one after a restart. The About page and the start log name the decoder in use, and say why a file cannot be used or that the built-in one is newer; see "Your own backup decoder" in the installation guide (#1777)
+
+### Changed
+
+- **The policy page shows a setting changed elsewhere at once, also on devices with SetOption4 1.** The policy live view also takes the replies of devices with `SetOption4 1`, which answer on `stat/<topic>/<COMMAND>`: a setting changed from a console or another tool shows up at once instead of at the next periodic read (#781)
+- **Backups of devices on Tasmota 16.1.0 are decoded.** The bundled decode-config is 16.1.0, on Raspberry Pi images too, where it now is the ARM build that decode-config publishes itself. A backup decoded by the new version names some settings differently, so comparing it with an older copy can show rows that no one changed; the check after a restore reads both with the new version (#1774)
+
 ## 0.64.0 "Ar-Men" (2026-12-21)
 
 ### Added
