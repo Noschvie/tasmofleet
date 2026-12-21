@@ -70,3 +70,20 @@ func TestWaitingShowsUntilEveryWaiterIsDone(t *testing.T) {
 		t.Fatal("still waiting after both are done")
 	}
 }
+
+// Why (#1343): the location status gives a held device more time before it calls it critical. A lock that reads as held
+// after its release would delay that alarm, and one that never does would raise it in every update.
+func TestHeld(t *testing.T) {
+	l := New()
+	if l.Held(1) {
+		t.Error("nobody holds the device yet")
+	}
+	release, _, _ := l.TryAcquire(1, "update")
+	if !l.Held(1) || l.Held(2) {
+		t.Errorf("held: device 1 %v, device 2 %v, want only device 1", l.Held(1), l.Held(2))
+	}
+	release()
+	if l.Held(1) {
+		t.Error("still held after the release")
+	}
+}
