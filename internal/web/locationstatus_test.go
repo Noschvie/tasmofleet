@@ -56,20 +56,27 @@ func TestDashboardLocationTiles(t *testing.T) {
 		name string
 		s    FleetStatus
 		want bool
+
+		simple bool
 	}{
-		{"two locations", fakeFleetStatus{locs: []LocationStatus{home, cabin}}, true},
-		{"one location", fakeFleetStatus{locs: []LocationStatus{home}}, false},
-		{"not readable", fakeFleetStatus{err: errors.New("disk")}, false},
-		{"no service", nil, false},
+		{"two locations", fakeFleetStatus{locs: []LocationStatus{home, cabin}}, true, false},
+		{"Simple mode leaves locations out", fakeFleetStatus{locs: []LocationStatus{home, cabin}}, false, true},
+		{"one location", fakeFleetStatus{locs: []LocationStatus{home}}, false, false},
+		{"not readable", fakeFleetStatus{err: errors.New("disk")}, false, false},
+		{"no service", nil, false, false},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
-			e := setupWith(t, func(d *Deps) { d.FleetStatus = tc.s })
+			e := setupWith(t, func(d *Deps) { d.FleetStatus = tc.s; d.SimpleMode = func() bool { return tc.simple } })
 			res, body := e.do(t, "GET", "/", "operator", nil)
 			if res.StatusCode != 200 {
 				t.Fatalf("status %d", res.StatusCode)
 			}
 			if got := strings.Contains(body, `href="/tf/devices?location=7"`) && strings.Contains(body, "dash-locs"); got != tc.want {
 				t.Errorf("location tiles drawn: %v, want %v", got, tc.want)
+			}
+			// an offline device turns critical by time alone: an open page must ask again
+			if got := strings.Contains(body, "sse:resync, every 60s"); got != tc.want {
+				t.Errorf("the page reloads by time: %v, want %v", got, tc.want)
 			}
 		})
 	}

@@ -55,6 +55,8 @@ func TestFleetStatusCollectsFacts(t *testing.T) {
 		return d
 	}
 	offline := model.Health{DeviceID: 1, State: model.HealthOffline, Since: now.Add(-time.Hour), LastSeen: now.Add(-time.Hour)}
+	justOff := model.Health{DeviceID: 1, State: model.HealthOffline, Since: now.Add(-time.Minute), LastSeen: now.Add(-4 * time.Minute)}
+	tenMinutes := model.Health{DeviceID: 1, State: model.HealthOffline, Since: now.Add(-10 * time.Minute), LastSeen: now.Add(-10 * time.Minute)}
 	critical := fleetstatus.Group{Level: fleetstatus.Critical, Production: 1, Critical: 1}
 	warning := fleetstatus.Group{Level: fleetstatus.Warning, Production: 1, Warning: 1}
 	ok := fleetstatus.Group{Level: fleetstatus.OK, Production: 1, OK: 1}
@@ -68,14 +70,25 @@ func TestFleetStatusCollectsFacts(t *testing.T) {
 	}{
 		{"online and as wanted", nil, nil, ok},
 		{"offline", nil, func(_ *statusFake, s *fleetStatus) { s.health = healthOf(offline) }, critical},
+		{"offline for a minute", nil, func(_ *statusFake, s *fleetStatus) { s.health = healthOf(justOff) }, ok},
+		{"gone before TasmoFleet started: noticed a minute ago, not heard in this run", nil, func(_ *statusFake, s *fleetStatus) {
+			h := justOff
+			h.LastSeen = time.Time{}
+			s.health = healthOf(h)
+		}, critical},
+		{"stale for long, now offline: worse, not better", nil, func(_ *statusFake, s *fleetStatus) {
+			h := justOff
+			h.LastSeen = now.Add(-20 * time.Minute)
+			s.health = healthOf(h)
+		}, critical},
 		{"offline while an update runs", nil, func(f *statusFake, s *fleetStatus) {
-			s.health, f.jobs = healthOf(offline), []model.Job{{DeviceID: 1, State: model.JobState("upgrading")}}
+			s.health, f.jobs = healthOf(tenMinutes), []model.Job{{DeviceID: 1, State: model.JobState("upgrading")}}
 		}, ok},
 		{"offline while an update only waits for its slot", nil, func(f *statusFake, s *fleetStatus) {
-			s.health, f.jobs = healthOf(offline), []model.Job{{DeviceID: 1, State: model.JobQueued}}
+			s.health, f.jobs = healthOf(tenMinutes), []model.Job{{DeviceID: 1, State: model.JobQueued}}
 		}, critical},
 		{"offline while a restore holds it", nil, func(_ *statusFake, s *fleetStatus) {
-			s.health, s.held = healthOf(offline), func(model.DeviceID) bool { return true }
+			s.health, s.held = healthOf(tenMinutes), func(model.DeviceID) bool { return true }
 		}, ok},
 		{"polls fail for a device that never answered: the list says Unknown, so does the status", func(d *model.Device) { d.Identity = model.Identity{} }, func(_ *statusFake, s *fleetStatus) {
 			s.health = healthOf(model.Health{DeviceID: 1, State: model.HealthOffline, Since: now.Add(-time.Hour)})
@@ -90,6 +103,9 @@ func TestFleetStatusCollectsFacts(t *testing.T) {
 		{"a newer release", nil, func(_ *statusFake, s *fleetStatus) {
 			s.releases = func() []firmware.Release { return []firmware.Release{{Version: "16.2.0"}} }
 		}, warning},
+		{"a newer release for a device excluded from updates: nobody could clear the warning", func(d *model.Device) { d.OTAExcluded = true }, func(_ *statusFake, s *fleetStatus) {
+			s.releases = func() []firmware.Release { return []firmware.Release{{Version: "16.2.0"}} }
+		}, ok},
 		{"its newest backup failed", nil, func(f *statusFake, _ *fleetStatus) {
 			f.attempts = map[model.DeviceID][]model.BackupAttempt{1: {{DeviceID: 1, At: now}}}
 			f.backups = map[model.DeviceID][]model.Backup{1: {{ID: 8, DeviceID: 1, Kind: model.BackupConfigDump, TakenAt: now.Add(-time.Hour)}}}
@@ -136,10 +152,35 @@ func TestFleetStatusTakesDeviations(t *testing.T) {
 	}
 }
 
+// Why: SQLite gives the id of the newest backup to the next one once it is deleted. The old values must not stay.
+func TestFleetStatusReadsANewBackupWithAnOldID(t *testing.T) {
+	now := time.Date(2026, 12, 21, 12, 0, 0, 0, time.UTC)
+	b := model.Backup{ID: 9, DeviceID: 1, Kind: model.BackupDecoded, TakenAt: now.Add(-time.Hour)}
+	f := &statusFake{locs: []model.Location{{ID: 1, Expect: model.LocationExpect{NTP: []string{"ntp.lan"}}}},
+		doc: `{"ntp_server":["other.lan"]}`, backups: map[model.DeviceID][]model.Backup{1: {b}}}
+	s := newTestStatus(f, now)
+	level := func() fleetstatus.Level {
+		got, err := s.Locations(context.Background(), []model.Device{{ID: 1, LocationID: 1, Identity: model.Identity{DetectedAt: now}}}, nil)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return got[0].Status.Level
+	}
+	if got := level(); got != fleetstatus.Warning {
+		t.Fatalf("another time server: %v, want warning", got)
+	}
+	b.TakenAt, f.doc = now, `{"ntp_server":["ntp.lan"]}`
+	f.backups[1] = []model.Backup{b}
+	if got := level(); got != fleetstatus.OK {
+		t.Errorf("the new backup is as expected: %v, want ok", got)
+	}
+}
+
 func newTestStatus(f *statusFake, now time.Time) *fleetStatus {
 	return &fleetStatus{
 		store: f, backups: statusBackups{f: f}, now: func() time.Time { return now }, log: slog.New(slog.NewTextHandler(io.Discard, nil)),
 		held:   func(model.DeviceID) bool { return false },
+		stale:  func() time.Duration { return 11 * time.Minute },
 		health: healthOf(model.Health{DeviceID: 1, State: model.HealthOnline, LastSeen: now}),
 	}
 }

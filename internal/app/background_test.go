@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/hellwand/tasmofleet/internal/backup"
+	"github.com/hellwand/tasmofleet/internal/fleetstatus"
 	"github.com/hellwand/tasmofleet/internal/health"
 	"github.com/hellwand/tasmofleet/internal/metrics"
 	"github.com/hellwand/tasmofleet/internal/model"
@@ -152,5 +153,14 @@ func TestStatusMetricsAreExported(t *testing.T) {
 	}
 	if strings.Contains(got, "tasmofleet_location_status{") {
 		t.Error("the names of the locations are exported although names are off")
+	}
+
+	// a status that cannot be read any more leaves neither its last value nor a name behind
+	svc.Std.SetStatus([]metrics.LocationSample{{ID: 1, Name: "Cabin", Status: fleetstatus.Group{Level: fleetstatus.OK, Production: 1, OK: 1}}}, true)
+	ctx, cancel := context.WithCancel(t.Context())
+	cancel()
+	a.statusMetrics(ctx, []model.Device{{ID: 1, LocationID: 1}})
+	if got := scrape(svc.Metrics); strings.Contains(got, "Cabin") || !strings.Contains(got, "\ntasmofleet_status{status=\"ok\"} 0\n") {
+		t.Errorf("the old status is still exported:\n%s", got)
 	}
 }

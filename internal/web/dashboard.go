@@ -56,6 +56,16 @@ type dashView struct {
 	Empty bool
 }
 
+// trigger is when the page body reloads: on the events of the stream and, with location tiles, once a minute, because an
+// offline device turns critical by time alone (fleetstatus.Grace) and no event says so.
+func (d dashView) trigger() string {
+	t := "sse:state throttle:2s, sse:device throttle:2s, sse:job throttle:2s, sse:backup throttle:2s, sse:resync"
+	if len(d.Locs) > 0 {
+		t += ", every 60s"
+	}
+	return t
+}
+
 func (h *handler) dashboard(w http.ResponseWriter, r *http.Request) {
 	seq := h.eventSeq() // before anything is read (#160)
 	rows, err := h.rows(r.Context())

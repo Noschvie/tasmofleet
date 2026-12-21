@@ -25,7 +25,7 @@ func with(change func(*Facts)) Facts {
 func TestDevice(t *testing.T) {
 	off := func(ago time.Duration, change func(*Facts)) Facts {
 		return with(func(f *Facts) {
-			f.State, f.Since = model.HealthOffline, now.Add(-ago)
+			f.State, f.Since, f.Heard = model.HealthOffline, now.Add(-ago), true
 			if change != nil {
 				change(f)
 			}
@@ -41,8 +41,10 @@ func TestDevice(t *testing.T) {
 		{"offline for longer than the grace period", off(Grace+time.Second, nil), Critical, []Reason{Offline}},
 		{"offline for exactly the grace period", off(Grace, nil), Critical, []Reason{Offline}},
 		{"a restart takes seconds and must not raise an alarm", off(Grace-time.Second, nil), OK, nil},
-		{"an update holds the device: it is silent on purpose", off(time.Hour, func(f *Facts) { f.Held = true }), OK, nil},
-		{"offline without a known start is not excused by the grace period", with(func(f *Facts) { f.State, f.Since = model.HealthOffline, time.Time{} }), Critical, []Reason{Offline}},
+		{"an update holds the device: it is silent on purpose", off(HeldGrace-time.Second, func(f *Facts) { f.Held = true }), OK, nil},
+		{"a command to a device that is long gone excuses nothing", off(HeldGrace, func(f *Facts) { f.Held = true }), Critical, []Reason{Offline}},
+		{"TasmoFleet restarted and the device was gone before: no five minutes of ok", off(time.Second, func(f *Facts) { f.Heard = false }), Critical, []Reason{Offline}},
+		{"offline without a known start is not excused by the grace period", with(func(f *Facts) { f.State, f.Since, f.Heard = model.HealthOffline, time.Time{}, true }), Critical, []Reason{Offline}},
 		{"never answered is unknown, not ok", with(func(f *Facts) { f.State = model.HealthUnknown }), Unknown, nil},
 		{"stale values", with(func(f *Facts) { f.State = model.HealthStale }), Warning, []Reason{Stale}},
 		{"stale while an update holds it", with(func(f *Facts) { f.State, f.Held = model.HealthStale, true }), OK, nil},

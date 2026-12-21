@@ -12,6 +12,10 @@ import (
 // WLAN ends well inside it.
 const Grace = 5 * time.Minute
 
+// HeldGrace is Grace while an operation of TasmoFleet holds the device: an update keeps it silent for several minutes
+// (the reboot window of a job is 8). It has an end, so a command sent to a device that is long gone excuses nothing.
+const HeldGrace = 15 * time.Minute
+
 // Level is a status. In a roll-up Unknown is worse than OK, because nobody can say that all is well, and better than
 // Warning, because nothing is known to be wrong.
 type Level int
@@ -57,7 +61,10 @@ type Facts struct {
 	Production bool // development and lab devices are counted, they never degrade a status (#1335)
 	State      model.HealthState
 	Since      time.Time // when State began; zero: not known
-	Held       bool      // an operation of TasmoFleet holds the device: it is silent on purpose
+	// Heard: the device was in contact in this run until about Since. Without it Since is only when TasmoFleet noticed
+	// (after its own restart, or once polls failed for a device that had long gone stale), and there is no grace.
+	Heard bool
+	Held  bool // an operation of TasmoFleet holds the device: it is silent on purpose
 
 	LocationDiffers bool // differs from an expected value of its location (locexpect)
 	PolicyDiffers   bool // at least one policy deviation
@@ -84,7 +91,11 @@ func Device(now time.Time, f Facts) Status {
 	if f.State != model.HealthUnknown && f.State != "" {
 		s.Level = OK
 	}
-	s.Offline = f.State == model.HealthOffline && !f.Held && now.Sub(f.Since) >= Grace
+	grace := Grace
+	if f.Held {
+		grace = HeldGrace
+	}
+	s.Offline = f.State == model.HealthOffline && (!f.Heard || now.Sub(f.Since) >= grace)
 	add(s.Offline, Critical, Offline)
 	add(f.State == model.HealthAuthFailed, Warning, AuthFailed)
 	add(f.State == model.HealthStale && !f.Held, Warning, Stale)

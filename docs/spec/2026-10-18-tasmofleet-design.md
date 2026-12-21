@@ -1866,8 +1866,8 @@ collects the facts from what TasmoFleet already knows, so asking for the status 
 
 | Device status | When |
 | ------------- | ---- |
-| `critical` | offline for 5 minutes or longer, whether the LWT or failed polls say so. Not while a job at work, a restore or another operation of TasmoFleet holds the device |
-| `warning` | differs from an expected value of its location, or from a policy rule; a newer stable release exists; its newest backup attempt failed; its values are stale; it refuses the stored login |
+| `critical` | offline for 5 minutes or longer, whether the LWT or failed polls say so; 15 minutes while a job at work, a restore or another operation of TasmoFleet holds the device. At once when the device was not heard shortly before: it was gone already when TasmoFleet started, or had long been stale |
+| `warning` | differs from an expected value of its location, or from a policy rule; a newer stable release exists (not for a device excluded from updates); its newest backup attempt failed; its values are stale; it refuses the stored login |
 | `unknown` | it never answered, or nothing was heard since the start, and nothing of the above is known |
 | `ok` | everything else. A fact that is not read yet (a policy value, an expected value, the release list) is no warning |
 
@@ -1875,7 +1875,7 @@ A location has the worst status of its **production** devices, in the order crit
 devices are counted beside it and never degrade it; a location without a production device has no verdict. The top status is the
 worst location that has one. The dashboard shows one tile per location (name, status, "1 of 14 production devices offline · 3
 devices with warnings · 2 development or lab offline") that links to `/devices?location=N`, only with more than one location and not in
-Simple mode. The status in the header and its history are #1623.
+Simple mode; the page then also reloads once a minute, because critical can come by time alone. The status in the header and its history are #1623.
 
 The device list can be grouped by location (#1732): "Group by: Nothing / Location" in the filter bar (the phone's Filters
 fold), offered only while more than one location exists, `?group=location` in the address like a filter, so links, sorts and

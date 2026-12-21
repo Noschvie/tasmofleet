@@ -29,6 +29,7 @@ type fleetStatus struct {
 	releases func() []firmware.Release // nil: no release list
 	health   func() map[model.DeviceID]model.Health
 	held     func(model.DeviceID) bool // a restore, command or the like holds the device
+	stale    func() time.Duration      // how long an online device may be silent
 	backups  backup.Service
 	now      func() time.Time
 	log      *slog.Logger
@@ -39,6 +40,7 @@ type fleetStatus struct {
 
 type placeRead struct {
 	from  model.BackupID
+	taken time.Time // SQLite gives the id of a deleted newest backup to the next one
 	place policy.Place
 	ok    bool
 }
@@ -74,6 +76,9 @@ func (s *fleetStatus) Locations(ctx context.Context, devs []model.Device, deviat
 	}
 	all, now := s.health(), s.now()
 	for _, d := range devs {
+		if err := ctx.Err(); err != nil {
+			return nil, err
+		}
 		i, ok := at[d.LocationID]
 		if !ok {
 			continue // deleted or added between the two reads: the next call has it
@@ -82,6 +87,7 @@ func (s *fleetStatus) Locations(ctx context.Context, devs []model.Device, deviat
 		if !ok {
 			hl = model.Health{DeviceID: d.ID, State: model.HealthUnknown}
 		}
+		heard := !hl.LastSeen.IsZero() && hl.Since.Sub(hl.LastSeen) < s.stale() // before ShownHealth, which fills LastSeen from the store
 		hl = web.ShownHealth(d, hl)
 		list, err := s.backups.List(ctx, d.ID)
 		if err != nil {
@@ -89,8 +95,8 @@ func (s *fleetStatus) Locations(ctx context.Context, devs []model.Device, deviat
 		}
 		f := fleetstatus.Facts{
 			Production: d.Environment != model.EnvDevelopment && d.Environment != model.EnvLab,
-			State:      hl.State, Since: hl.Since, Held: busy[d.ID] || s.held(d.ID),
-			PolicyDiffers: deviations[d.ID] > 0, Outdated: firmware.UpdateAvailable(latest, d.Identity),
+			State:      hl.State, Since: hl.Since, Heard: heard, Held: busy[d.ID] || s.held(d.ID),
+			PolicyDiffers: deviations[d.ID] > 0, Outdated: !d.OTAExcluded && firmware.UpdateAvailable(latest, d.Identity),
 			LocationDiffers: s.differs(ctx, out[i].Location.Expect, d, list),
 			BackupFailed:    err == nil && s.backupFailed(ctx, d.ID, list),
 		}
@@ -133,16 +139,20 @@ func (s *fleetStatus) place(ctx context.Context, id model.DeviceID, list []model
 	s.mu.Lock()
 	r, ok := s.places[id]
 	s.mu.Unlock()
-	if ok && r.from == newest.ID {
+	if ok && r.from == newest.ID && r.taken.Equal(newest.TakenAt) {
 		return r.place, r.ok
 	}
 	doc, _, err := s.backups.Open(ctx, newest.ID)
 	if err != nil {
+		if ctx.Err() != nil {
+			return policy.Place{}, false
+		}
 		s.log.WarnContext(ctx, "fleet status: backup unreadable", "backup", newest.ID, "err", err)
-		return policy.Place{}, false
 	}
-	r = placeRead{from: newest.ID}
-	r.place, r.ok = policy.PlaceFromDecoded(doc)
+	r = placeRead{from: newest.ID, taken: newest.TakenAt} // also when it is unreadable: said once, not every 30 s
+	if err == nil {
+		r.place, r.ok = policy.PlaceFromDecoded(doc)
+	}
 	s.mu.Lock()
 	if s.places == nil {
 		s.places = map[model.DeviceID]placeRead{}
@@ -167,7 +177,7 @@ func (a *runtime) fleetStatus() *fleetStatus {
 	a.statusMu.Lock()
 	defer a.statusMu.Unlock()
 	if a.status == nil && a.tracker != nil && a.backups != nil {
-		a.status = &fleetStatus{store: a.svc.Store, health: a.tracker.All, held: a.deviceLocks().Held, backups: a.backups, now: time.Now, log: a.log}
+		a.status = &fleetStatus{store: a.svc.Store, health: a.tracker.All, held: a.deviceLocks().Held, stale: a.tracker.StaleAfter, backups: a.backups, now: time.Now, log: a.log}
 		if a.cache != nil {
 			if c, ok := a.cache.(firmware.CachedLister); ok {
 				a.status.releases = c.CachedReleases

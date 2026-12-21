@@ -38,7 +38,7 @@ func Deviations(rep PolicyReport) map[model.DeviceID]int {
 // locationTiles are the dashboard's tiles, one per location. None while there is only one location: the tiles above
 // describe the same devices then.
 func (h *handler) locationTiles(ctx context.Context, base string, rows []deviceRow, f fleetFacts) []ui.StatTileData {
-	if h.d.FleetStatus == nil {
+	if h.d.FleetStatus == nil || (h.d.Policy != nil && !f.HasPolicy) { // a failed report must not read as "no deviation"
 		return nil
 	}
 	devs := make([]model.Device, len(rows))

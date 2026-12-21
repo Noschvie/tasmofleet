@@ -100,7 +100,10 @@ func (a *runtime) updateMetrics(ctx context.Context) {
 
 // statusMetrics exports the status of the fleet and its locations (#1624), judged as on the dashboard.
 func (a *runtime) statusMetrics(ctx context.Context, devs []model.Device) {
-	s, sys := a.fleetStatus(), a.svc.Sys.Snapshot()
+	var samples []metrics.LocationSample // stays nil when the status cannot be told: "unknown", and no old name or value is left
+	sys := a.svc.Sys.Snapshot()
+	defer func() { a.svc.Std.SetStatus(samples, sys.MetricsDeviceLabels) }()
+	s := a.fleetStatus()
 	if s == nil || !sys.MetricsEnabled {
 		return
 	}
@@ -118,11 +121,10 @@ func (a *runtime) statusMetrics(ctx context.Context, devs []model.Device) {
 		a.log.Warn("metrics: location status", "err", err)
 		return
 	}
-	samples := make([]metrics.LocationSample, len(locs))
+	samples = make([]metrics.LocationSample, len(locs))
 	for i, l := range locs {
 		samples[i] = metrics.LocationSample{ID: int64(l.Location.ID), Name: l.Location.Name, Status: l.Status}
 	}
-	a.svc.Std.SetStatus(samples, sys.MetricsDeviceLabels)
 }
 
 // backupLister is the part of backup.Manager that backupSamples reads.
