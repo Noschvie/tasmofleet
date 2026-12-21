@@ -12,7 +12,7 @@
 # same tags to docker.io/<DOCKERHUB_USERNAME>/tasmofleet (no rebuild); without them (forks, pull requests, check)
 # that part is skipped.
 # The image is a multi-arch manifest (linux/amd64 and linux/arm64) under every tag. The Go binary is
-# cross-compiled on the amd64 runner (no emulation); the arm64 image carries the unofficial
+# cross-compiled on the amd64 runner (no emulation); the arm64 image carries upstream's
 # aarch64 decoder build (Dockerfile).
 # Before anything is pushed, the arm64 image is built, loaded and started under QEMU (version, and
 # the decoder decodes a real backup fixture).

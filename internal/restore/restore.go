@@ -137,6 +137,8 @@ type Backups interface {
 	BackupOf(ctx context.Context, actor string, owner model.DeviceID, src model.Device, note string) ([]model.Backup, error)
 	List(ctx context.Context, id model.DeviceID) ([]model.Backup, error)
 	Open(ctx context.Context, id model.BackupID) ([]byte, model.Backup, error)
+	// DecodeDump decodes a stored dump with the current decoder; nil when it cannot.
+	DecodeDump(ctx context.Context, dmp []byte, fwVersion string) (decoded []byte, decoderVersion string)
 }
 
 // Options configure the service.

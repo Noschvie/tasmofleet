@@ -98,8 +98,7 @@ working.
 
 ## Raspberry Pi (aarch64)
 
-The app runs on aarch64. The backup decoder (decoded JSON view and comparison of backups) is an
-unofficial build of the upstream tool there; raw backups and restore work either way.
+The app runs on aarch64, the backup decoder (decoded JSON view and comparison of backups) included.
 
 ## Support
 

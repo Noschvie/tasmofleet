@@ -246,6 +246,6 @@ installs behave as described above.
 docker run -d --name tasmofleet -p 8443:8080 -p 80:80 -e TZ=Europe/Berlin -v tasmofleet-data:/data ghcr.io/hellwand/tasmofleet:latest
 ```
 
-The same image is also on Docker Hub as `nofuturekid/tasmofleet`. It is published for linux/amd64 and linux/arm64; both include the backup decoder (the arm64 one is an unofficial build of upstream v16.0.0, see [Images and architectures](installation.md#images-and-architectures)).
+The same image is also on Docker Hub as `nofuturekid/tasmofleet`. It is published for linux/amd64 and linux/arm64; both include the backup decoder (see [Images and architectures](installation.md#images-and-architectures)).
 
 See also the example env file [deploy/unraid/tasmofleet.env.example](../deploy/unraid/tasmofleet.env.example).

@@ -2139,13 +2139,12 @@ of the announced size, whichever is longer.
 ### 12.2 decode-config integration
 
 - License LGPL-3.0. Shipped in the image as the unmodified upstream PyInstaller binary
-  (v16.0.0, x86_64, SHA-256 pinned in the Dockerfile) and executed as a separate process,
+  (v16.1.0, x86_64 and aarch64, SHA-256 pinned in the Dockerfile) and executed as a separate process,
   never linked. Documented in `NOTICE`.
 - Decision: ship it in the image (+25 MB plus libz) instead of a Python layer (+50-100 MB).
-  `--build-arg WITH_DECODER=false` builds a slim image. amd64 uses the unmodified upstream
-  binary. arm64 uses a pinned (SHA-256) unofficial build of upstream v16.0.0 plus
-  tasmota/decode-config#127 from the nofuturekid fork, until upstream releases an aarch64
-  asset (the `decoder-arm64` stage of the Dockerfile).
+  `--build-arg WITH_DECODER=false` builds a slim image.
+- Two decoder versions name and size some settings differently. The check after a restore compares a fresh backup with
+  the restored one; when another decoder version made the stored copy, the restored dump is decoded again first (#1774).
 - Invocation: `decode-config --source <tmpfile.dmp> --output-format json` (exact flags are
   pinned by a test against the real binary in integration tests; CI installs the pinned binary
   and sets `REQUIRE_DECODER=1`, so these tests cannot silently skip). Timeout 20 s, `TMPDIR=/data/tmp`,

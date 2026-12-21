@@ -570,6 +570,13 @@ func firmwareVersion(raw json.RawMessage) string {
 	return strings.TrimSpace(s)
 }
 
+// DecodeDump decodes a stored dump of a device that ran fwVersion with the current decoder, under the rules of a new
+// backup, and returns the decoder's version. nil: there is no decoder, or it cannot read this dump.
+func (m *Manager) DecodeDump(ctx context.Context, dmp []byte, fwVersion string) (decoded []byte, decoderVersion string) {
+	_, decoded, decoderVersion = m.decode(ctx, dmp, fwVersion)
+	return decoded, decoderVersion
+}
+
 // decode returns the note for the dump record, the decoded JSON (nil if none)
 // and the decoder version.
 func (m *Manager) decode(ctx context.Context, dmp []byte, fwVersion string) (note string, decoded []byte, decoderVersion string) {

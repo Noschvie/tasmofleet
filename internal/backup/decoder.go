@@ -95,7 +95,7 @@ func (d *ExecDecoder) Decode(ctx context.Context, dmp []byte) ([]byte, error) {
 //
 // Any stderr output fails the run. The flag does more than accept a newer version: no warning ends the run any more
 // and the exit code is 0 whatever happened, so a dump with a wrong CRC decodes into plausible JSON (measured
-// with v16.0.0). decode-config writes every message to stderr, and the newer version is the one warning it does not
+// with v16.0.0, the same in the source of v16.1.0). decode-config writes every message to stderr, and the newer version is the one warning it does not
 // print under the flag, so a run that only had to ignore the version prints nothing at all. Naming the warnings that
 // are fatal instead would miss the next one.
 func (d *ExecDecoder) DecodeIgnoringWarnings(ctx context.Context, dmp []byte) ([]byte, error) {

@@ -137,7 +137,7 @@ func TestTheVerificationComparesACopyOfAnOlderDecoderAndSaysSo(t *testing.T) {
 	}{
 		{"both, nothing differs", false, false, dumpWith(9, 10), "restored and verified: no differences", true, true},
 		{"both, a setting differs", false, false, dumpWith(1, 99), "1 setting(s) differ from the backup: tele_period", false, true},
-		{"only the restored backup", false, true, dumpWith(9, 10), "restored and verified: no differences", true, true},
+		{"only the restored backup, read again with the exact one", false, true, dumpWith(9, 10), "restored and verified: no differences", true, false},
 		{"only the check backup", true, false, dumpWith(9, 10), "restored and verified: no differences", true, true},
 		{"neither", true, true, dumpWith(9, 10), "restored and verified: no differences", true, false},
 	} {
@@ -164,6 +164,62 @@ func TestTheVerificationComparesACopyOfAnOlderDecoderAndSaysSo(t *testing.T) {
 			}
 			if got := strings.Count(done.Detail, clause); (got == 1) != tc.wantClause || got > 1 {
 				t.Errorf("detail %q: %d times the older decoder's sentence, want it: %v", done.Detail, got, tc.wantClause)
+			}
+		})
+	}
+}
+
+// renamingDecoder is a decoder that a release of TasmoFleet replaces: the next version drops a setting, adds another
+// and reads the same bytes otherwise.
+type renamingDecoder struct{ next atomic.Bool }
+
+func (d *renamingDecoder) Version(context.Context) (string, error) {
+	if d.next.Load() {
+		return "16.1.0.0", nil
+	}
+	return "16.0.0.0", nil
+}
+
+func (d *renamingDecoder) Decode(_ context.Context, dmp []byte) ([]byte, error) {
+	extra := `"compatibility_check":0`
+	if d.next.Load() {
+		extra = `"filelog_level":0`
+	}
+	return []byte(fmt.Sprintf(`{"header":{"data":{"hardware":"ESP82xx","version":{"name":"15.6.0.0"}}},"cfg_crc":%d,"tele_period":%d,"hostname":"plug",%s}`, dmp[0], dmp[1], extra)), nil
+}
+
+// Why (#1774): a backup from before a decoder update names some settings differently than the check backup taken after
+// it. A restore that put back every setting must not end as "N settings differ" because of that, and a setting that
+// really differs must still be named, alone.
+func TestTheVerificationReadsTheRestoredDumpWithTheDecoderOfTheCheckBackup(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name     string
+		after    []byte
+		want     string
+		verified bool
+	}{
+		{"nothing differs", dumpWith(9, 10), "restored and verified: no differences", true},
+		{"a setting differs", dumpWith(1, 99), "1 setting(s) differ from the backup: tele_period", false},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dec := &renamingDecoder{}
+			e := newFlowWith(t, "15.6.0", dec)
+			a := e.dumpBackup(t, e.dumpA)
+			dec.next.Store(true) // TasmoFleet was updated
+			e.sim.SetConfigDump(e.dumpB)
+			e.hb.hookOf = func(call int) {
+				if call == 2 {
+					e.sim.SetConfigDump(tc.after)
+				}
+			}
+			job, err := e.m.Start(t.Context(), "alice", a.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if done := e.finish(t, job.ID); done.Verified != tc.verified || !strings.Contains(done.Detail, tc.want) {
+				t.Fatalf("job %+v, want %q, verified %v", done, tc.want, tc.verified)
 			}
 		})
 	}

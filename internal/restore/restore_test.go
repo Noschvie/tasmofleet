@@ -46,6 +46,8 @@ func (nopBackups) Open(context.Context, model.BackupID) ([]byte, model.Backup, e
 	return nil, model.Backup{}, store.ErrNotFound
 }
 
+func (nopBackups) DecodeDump(context.Context, []byte, string) ([]byte, string) { return nil, "" }
+
 type nopStore struct{ store.RestoreStore }
 
 type nopClient struct{ tasmota.Client }

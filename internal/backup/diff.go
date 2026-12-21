@@ -258,6 +258,8 @@ var perDevice = map[string]bool{
 	"energy_kWhtotal_time": true, "energy_kWhyesterday_ph": true, "energy_usage": true,
 	"light_color": true, "light_dimmer": true, "pwm_value": true, "shutter_position": true, "shutter_tilt_pos": true,
 	"sps30_inuse_hours": true, "keeloq_count": true,
+	// decode-config 16.1.0 maps the bytes of keeloq_count a second time, under the Mitsubishi driver's names (#1774).
+	"miel_hvac_mb_baudrate": true, "miel_hvac_mb_address": true, "miel_hvac_mb_sconfig": true,
 }
 
 // IsPerDevice reports whether a decoded-JSON path is expected to differ between two devices.

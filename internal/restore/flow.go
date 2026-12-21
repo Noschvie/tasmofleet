@@ -333,6 +333,7 @@ func (m *Manager) verify(ctx context.Context, j Job, dmp []byte, take func() ([]
 // verifySettings compares the fresh dump with the restored one.
 func (m *Manager) verifySettings(ctx context.Context, j Job, dmp []byte, fresh []model.Backup) (detail string, verified bool, changes int, err error) {
 	var freshDmp, freshDec []byte
+	var freshRow model.Backup
 	var older []string // the decoder versions of the copies an older decoder made
 	for _, b := range fresh {
 		switch b.Kind {
@@ -340,6 +341,7 @@ func (m *Manager) verifySettings(ctx context.Context, j Job, dmp []byte, fresh [
 			freshDmp, _, err = m.o.Backups.Open(ctx, b.ID)
 		case model.BackupDecoded:
 			freshDec, _, err = m.o.Backups.Open(ctx, b.ID)
+			freshRow = b
 			older = appendOlder(older, b)
 		case model.BackupSnapshot, model.BackupFiles:
 			// not needed for the comparison
@@ -359,6 +361,13 @@ func (m *Manager) verifySettings(ctx context.Context, j Job, dmp []byte, fresh [
 	}
 	if want == nil || freshDec == nil {
 		return noDecodedCopyText(want == nil, freshDec == nil), false, 0, nil
+	}
+	if wantRow.DecoderVersion != freshRow.DecoderVersion {
+		// Two decoder versions name and size some settings differently (#1774): the restored dump is read again with the
+		// one that read the fresh dump, or the comparison would report settings that are the same on the device.
+		if again, v := m.o.Backups.DecodeDump(ctx, dmp, wantRow.Version); again != nil && v == freshRow.DecoderVersion {
+			want, wantRow.DecoderVersion = again, v
+		}
 	}
 	known := olderDecoderText(appendOlder(older, wantRow))
 	diff, err := backup.Diff(want, freshDec)
