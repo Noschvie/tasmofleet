@@ -35,7 +35,7 @@ templ compareDevicesPage(p compareDevicesView) {
 		}
 	} else {
 		<p class="cmp-note">
-			From the newest decoded backup of each device: <a href={ templ.SafeURL(p.Sides[0].Href) }>{ p.Sides[0].Name }</a>, { p.Sides[0].Words }; <a href={ templ.SafeURL(p.Sides[1].Href) }>{ p.Sides[1].Name }</a>, { p.Sides[1].Words }.
+			From the newest usable backup of each device: <a href={ templ.SafeURL(p.Sides[0].Href) }>{ p.Sides[0].Name }</a>, { p.Sides[0].Words }; <a href={ templ.SafeURL(p.Sides[1].Href) }>{ p.Sides[1].Name }</a>, { p.Sides[1].Words }.
 			if p.Hiding {
 				Rules and scripts are shown to admins only.
 			}

@@ -7201,8 +7201,8 @@ body:has(.bulkbar:not([hidden]) > .bulk-acts) {
     color: var(--color-on-accent);
   }
   /* A seventh action (Edit…, #1621) alone in the third row spans it: a lone button at the left of the grid reads as a
-     missing pair. The sticky bar of the device list grows the page by its height, so no clear space changes. */
-  .bulkbar:has(> .bulk-acts) .bulk-acts > button:last-child:nth-child(3n + 1) {
+     missing pair. Compare settings (#1202) is hidden unless two devices are ticked and does not count then. The sticky bar of the device list grows the page by its height, so no clear space changes. */
+  .bulkbar:has(> .bulk-acts) .bulk-acts > button:nth-last-child(1 of :not([hidden])):nth-child(3n + 1 of :not([hidden])) {
     grid-column: 1 / -1;
   }
   .bulkbar:has(> .bulk-acts) .bulk-sep,

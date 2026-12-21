@@ -144,7 +144,7 @@ func (h *handler) compareInto(r *http.Request, p *compareDevicesView) error {
 		docs[i], s.At, s.Words = doc, bk.TakenAt, newReadAge(h.d.Clock.Now(), bk.TakenAt).Words
 	}
 	if len(without) > 0 {
-		p.Missing = strings.Join(without, " and ") + " " + noun(len(without), "has", "have") + " no decoded backup. Comparing uses the newest one of each device. A backup is decoded when the decoder is installed and not older than the firmware; About shows its version."
+		p.Missing = strings.Join(without, " and ") + " " + noun(len(without), "has", "have") + " no decoded backup that can be used. A backup is decoded when the decoder is installed and not older than the firmware; About shows its version."
 		return nil
 	}
 	changes, err := backup.Compare(docs[0], docs[1])
@@ -175,6 +175,9 @@ func (h *handler) compareInto(r *http.Request, p *compareDevicesView) error {
 	p.Sub = fmt.Sprintf("%d of %s differ", differ, plural(p.NAll, "setting"))
 	if len(shown) == 0 {
 		p.None = "These two devices have the same settings."
+		if p.NOwn > 0 { // hidden here: with Own on, they would be rows
+			p.None = "These two devices have the same settings, apart from " + plural(p.NOwn, "difference") + " in names, addresses and counters."
+		}
 	}
 	p.Diff = ui.DiffData{OldSide: a.Name, NewSide: b.Name, OldAt: a.At, NewAt: b.At, Unified: p.Unified, Rows: deviceDiffRows(shown)}
 	return nil

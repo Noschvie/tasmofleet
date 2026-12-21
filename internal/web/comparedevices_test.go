@@ -6,6 +6,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/hellwand/tasmofleet/internal/backup"
 	"github.com/hellwand/tasmofleet/internal/model"
 )
 
@@ -77,7 +78,7 @@ func TestCompareDevicesWithNothingToCompare(t *testing.T) {
 		"":        "Choose two devices.",
 		"a=1":     "Choose two devices.",
 		"a=1&b=1": "Choose two different devices.",
-		"a=1&b=3": "Lamp has no decoded backup.",
+		"a=1&b=3": "Lamp has no decoded backup that can be used.",
 	} {
 		resp, body := e.do(t, "GET", "/devices/compare?"+q, "operator", nil)
 		if resp.StatusCode != 200 || !strings.Contains(body, want) || strings.Contains(body, "same settings") {
@@ -92,6 +93,24 @@ func TestCompareDevicesWithNothingToCompare(t *testing.T) {
 	bs.files[3] = bs.files[2]
 	if _, body := e.do(t, "GET", "/devices/compare?a=1&b=2", "operator", nil); !strings.Contains(body, "These two devices have the same settings.") {
 		t.Error("two devices with the same settings: the page does not say so")
+	}
+	// a wrong gateway is a setting, and what is only hidden must not read as "the same"
+	bs.files[2], bs.files[3] = []byte(`{"hostname":"a","ip_address":["10.0.0.1","10.0.0.254"]}`), []byte(`{"hostname":"b","ip_address":["10.0.0.2","10.0.0.254"]}`)
+	if _, body := e.do(t, "GET", "/devices/compare?a=1&b=2", "operator", nil); !strings.Contains(body, "the same settings, apart from 2 differences in names, addresses and counters.") {
+		t.Error("hidden differences are not mentioned")
+	}
+	bs.files[3] = []byte(`{"hostname":"b","ip_address":["10.0.0.2","10.0.0.99"]}`)
+	if _, body := e.do(t, "GET", "/devices/compare?a=1&b=2", "operator", nil); !strings.Contains(body, "10.0.0.99") {
+		t.Error("another gateway is not shown")
+	}
+	// a copy an older decoder made can hold a secret under another name (#1334): it is never compared
+	for i := range bs.list {
+		if bs.list[i].ID == 3 {
+			bs.list[i].Note = backup.NoteOlderDecoder
+		}
+	}
+	if _, body := e.do(t, "GET", "/devices/compare?a=1&b=2", "admin", nil); !strings.Contains(body, "New board has no decoded backup that can be used.") || strings.Contains(body, "10.0.0.99") {
+		t.Error("a copy of an older decoder is compared")
 	}
 }
 

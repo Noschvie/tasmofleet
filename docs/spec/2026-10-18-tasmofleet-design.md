@@ -2452,7 +2452,7 @@ with one notification. The skip is the snapshot failure event `snapshot.failed` 
   write (`{"MqttUser":…}`, which the live listener stores) updates it; over HTTP the page keeps the value it last
   read until the next read of the device.
 - **Compare devices** (#1202, operators; `GET /devices/compare?a=&b=`): the settings of two devices side by side or unified, from the
-  newest decoded backup of each, so an offline or retired device can be compared with a working one; nothing is read from a device. One
+  newest decoded backup of each that can be read and that no older decoder made, so an offline or retired device can be compared with a working one; nothing is read from a device. One
   row per setting that differs, all settings with "Show all". What is a device's own (`backup.IsPerDevice`: names, topic, addresses, relay
   state, counters) is hidden until "Show names, addresses and counters" is ticked, which says how many of them differ. Secrets and,
   for operators, rules and scripts are never shown, only that they are different (the rule of the backup comparison). Entry points: "Compare
