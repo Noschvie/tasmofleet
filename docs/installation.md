@@ -10,11 +10,8 @@ either name. For ghcr.io write `ghcr.io/hellwand/tasmofleet` in place of `nofutu
 
 Every tag is a multi-arch image: `linux/amd64` and `linux/arm64` (Raspberry Pi 4/5 and other 64-bit
 ARM boards). Docker picks the right one. Both include the backup decoder
-([decode-config](https://github.com/tasmota/decode-config), LGPL-3.0, run as a separate program). On
-arm64 it is an unofficial build of exactly upstream v16.0.0 plus the merged aarch64 workflow change
-([tasmota/decode-config#127](https://github.com/tasmota/decode-config/pull/127)), made in
-[nofuturekid/tasmota-decode-config](https://github.com/nofuturekid/tasmota-decode-config/releases/tag/v16.0.0-arm64);
-the Dockerfile switches to upstream's asset once a release ships aarch64. 32-bit ARM is not built.
+([decode-config](https://github.com/tasmota/decode-config), LGPL-3.0, run as a separate program), upstream's
+release build for each architecture. 32-bit ARM is not built.
 
 The UI always listens on container port 8080; `8443:8080` maps container port 8080 to host port 8443, which you can choose freely. Upgrading
 from 0.16 or older with a `-p 8443:8443` mapping? Read [Upgrading to 0.17](upgrading.md) first.
@@ -136,7 +133,7 @@ of `TASMOFLEET_DECODER_PATH`), the version the image uses: the `DECODER_*` build
 
 - **amd64**: upstream's release asset `decode-config-ubuntu-24.04.tar.gz`. It is a PyInstaller build that needs glibc
   and `libz.so.1` (zlib) on the host, so it does not run on a musl system such as Alpine.
-- **arm64**: the unofficial build named by `DECODER_ARM64_URL` (see [Images and architectures](#images-and-architectures)).
+- **arm64**: upstream's release asset `decode-config-ubuntu-24.04-arm64.tar.gz`, with the same needs.
 
 ```sh
 curl -fLo decode-config.tar.gz "<the download URL from the Dockerfile>"

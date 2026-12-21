@@ -383,7 +383,7 @@ func TestDecodedSecretFieldsAndFallback(t *testing.T) {
 // decodedSecretFields are the decode-config v16 settings that hold a secret (the list the diff kept before #809, the
 // fingerprints left out: they are no secret, see TestDiffAndCommandPolicyAgreeOnEverySecret).
 var decodedSecretFields = []string{
-	"influxdb_token", "keeloq_master_lsb", "keeloq_master_msb", "mqtt_pwd", "pn532_pack", "pn532_password",
+	"influxdb_token", "keeloq_master_lsb", "keeloq_master_msb", "marbella_frequency", "marbella_serial", "mqtt_pwd", "pn532_pack", "pn532_password",
 	"rgx_pwassword", "rgx_pwassword_esp32", "sta_pwd", "telegram_chatid", "telegram_token", "web_password",
 	"zb_ext_panid", "zb_precfgkey_h", "zb_precfgkey_l",
 }

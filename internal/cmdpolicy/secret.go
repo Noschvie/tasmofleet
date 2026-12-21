@@ -36,12 +36,15 @@ func secretBase(b string) bool {
 }
 
 // secretExact are secret names that no part of secretParts catches, matched exactly, each with its source (Tasmota
-// 16.0.0 and the decode-config v16 setting definitions). They ask for no confirmation of their own (that is
+// 16.0.0 and the decode-config 16.1.0 setting definitions). They ask for no confirmation of their own (that is
 // secretNames).
 var secretExact = map[string]bool{
 	// KeeloqSet (xdrv_36_keeloq.ino, CmndKeeloqSet) stores the KeeLoq master key, which decode-config names
 	// keeloq_master_msb and keeloq_master_lsb.
 	"keeloqset": true, "keeloqmastermsb": true, "keeloqmasterlsb": true,
+	// decode-config 16.1.0 maps the bytes of that key a second time, for drivers that share them: marbella_serial is
+	// keeloq_master_msb, marbella_frequency the lower half of keeloq_master_lsb (#1774).
+	"marbellaserial": true, "marbellafrequency": true,
 	// IfxUser and IfxOrg (CmndInfluxDbUser, xdrv_59_influxdb.ino) write the InfluxDB user or organisation,
 	// decode-config's influxdb_org.
 	"influxdborg": true,

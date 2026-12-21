@@ -108,7 +108,7 @@ func TestRealDecoderBackupViaSimulator(t *testing.T) {
 
 	v, err := dec.Version(t.Context())
 	if err != nil || !strings.HasPrefix(v, "16.") {
-		t.Fatalf("decoder version %q, %v (the image pins v16.0.0)", v, err)
+		t.Fatalf("decoder version %q, %v (the image pins v16)", v, err)
 	}
 	got, err := s.m.Backup(t.Context(), "tester", 7)
 	if err != nil {

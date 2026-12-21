@@ -5,12 +5,7 @@
 #  - decoder: decode-config (LGPL-3.0, github.com/tasmota/decode-config), the PyInstaller
 #             single-file build, pinned by version and SHA-256. It is executed as a separate
 #             program, never linked. Build with --build-arg WITH_DECODER=false to leave it out.
-#             amd64: upstream's release asset.
-#             arm64: upstream has merged aarch64 builds (tasmota/decode-config#127) but has
-#             not released since v16.0.0, so the arm64 image uses an UNOFFICIAL build of
-#             exactly upstream v16.0.0 + #127 from github.com/nofuturekid/tasmota-decode-config
-#             (release v16.0.0-arm64). TODO: switch to upstream's asset
-#             (decode-config-ubuntu-24.04-arm64.tar.gz) once a release ships aarch64.
+#             Both architectures use upstream's release assets.
 #  - app:     distroless cc (glibc, needed by the PyInstaller build), nonroot. The default target.
 #  - ha:      the same image as root with the Home Assistant labels, for the Home Assistant app
 #             (deploy/homeassistant): the Supervisor's /data belongs to root, which the nonroot
@@ -19,9 +14,8 @@
 ARG GO_VERSION=1.27
 ARG DECODER_PLATFORM=linux/amd64
 ARG DECODER_VERSION=v16.1.0
-ARG DECODER_SHA256=b92b8465fec5a940306cb24becb1365c0b4e56fd6695445a890ff4aec6287d6c
-ARG DECODER_ARM64_URL=https://github.com/nofuturekid/tasmota-decode-config/releases/download/v16.0.0-arm64/decode-config-ubuntu-24.04-arm64.tar.gz
-ARG DECODER_ARM64_SHA256=c07905137556a9fdb7eb3443d216ec92f549a8115ada0723a5ce42d1d3efdee1
+ARG DECODER_SHA256=c24422500dfa4699c6579a8cbbced0747f41fa2b8921a76110b17dfbf550efd8
+ARG DECODER_ARM64_SHA256=432e453ae232cdf4f09450a0ddc3e343cfdbf4ba6360a2c6b66b1a26c4542796
 
 FROM --platform=$BUILDPLATFORM docker.io/library/golang:${GO_VERSION}-trixie AS build
 ARG TARGETOS
@@ -54,10 +48,10 @@ RUN mkdir -p /out/root/usr/local/bin /out/root/usr/lib/x86_64-linux-gnu && if [ 
     fi
 
 FROM --platform=$BUILDPLATFORM docker.io/library/debian:trixie-slim AS decoder-arm64
-ARG DECODER_ARM64_URL
+ARG DECODER_VERSION
 ARG DECODER_ARM64_SHA256
 ARG WITH_DECODER=true
-ADD ${DECODER_ARM64_URL} /tmp/dc.tgz
+ADD https://github.com/tasmota/decode-config/releases/download/${DECODER_VERSION}/decode-config-ubuntu-24.04-arm64.tar.gz /tmp/dc.tgz
 RUN mkdir -p /out/root/usr/local/bin && if [ "$WITH_DECODER" = "true" ]; then \
       echo "${DECODER_ARM64_SHA256}  /tmp/dc.tgz" | sha256sum -c - \
       && tar -xzf /tmp/dc.tgz -C /out/root/usr/local/bin decode-config \

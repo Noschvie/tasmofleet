@@ -57,7 +57,7 @@ func TestOneSecretRuleCoversTasmotaSecretCommands(t *testing.T) {
 // names: underscores, a character a command cannot have, a long path. Such a name must be judged by its text and
 // never count as harmless only because the command reader refuses it (fail closed).
 func TestSecretNameJudgesNamesTheCommandReaderRefuses(t *testing.T) {
-	for _, k := range []string{"sta_pwd", "rgx_pwassword_esp32", "zb_ext_panid", "keeloq_master_lsb", "pn532_pack",
+	for _, k := range []string{"sta_pwd", "rgx_pwassword_esp32", "zb_ext_panid", "keeloq_master_lsb", "marbella_serial", "marbella_frequency", "pn532_pack",
 		"influxdb_org", "telegram_chatid", "wifi_bssid", "mqtt_user", "Key.L", "x" + strings.Repeat("y", 60) + "_token",
 		"KeyL", "KeyH", "MIKeys", "client_secret", "http_password"} {
 		if !SecretName(k) {

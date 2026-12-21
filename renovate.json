@@ -92,9 +92,9 @@
       "matchDepNames": ["tasmota/decode-config"],
       "groupName": "decode-config",
       "prBodyNotes": [
-        "**Manual step:** Renovate cannot compute checksums of release assets. Update `DECODER_SHA256` in the Dockerfile and in `.github/workflows/_checks.yml` to the SHA-256 of `decode-config-ubuntu-24.04.tar.gz` of the new release (`curl -fsSL <asset url> | sha256sum`), or CI and the image build fail on the SHA-256 check.",
-        "If the release ships an aarch64 asset (tasmota/decode-config#127), also switch the arm64 stage from our fork build (`DECODER_ARM64_URL` / `DECODER_ARM64_SHA256`) to upstream's `decode-config-ubuntu-24.04-arm64.tar.gz`.",
-        "On a major bump also update the version check in `internal/backup/backup_integration_test.go` (it fails unless the decoder version starts with the pinned major) and the pinned version named in `deploy/dockerhub/README.md` and the Dockerfile comment."
+        "**Manual step:** Renovate cannot compute checksums of release assets. Update `DECODER_SHA256` in the Dockerfile and in `.github/workflows/_checks.yml` to the SHA-256 of `decode-config-ubuntu-24.04.tar.gz` of the new release, and `DECODER_ARM64_SHA256` in the Dockerfile to that of `decode-config-ubuntu-24.04-arm64.tar.gz` (`curl -fsSL <asset url> | sha256sum`), or CI and the image build fail on the SHA-256 check.",
+        "Compare the settings the new release defines with `internal/cmdpolicy/secret.go`: a new name for a secret, or for the bytes of one, must be added there (#1774).",
+        "On a major bump also update the version check in `internal/backup/backup_integration_test.go` (it fails unless the decoder version starts with the pinned major)."
       ]
     }
   ]

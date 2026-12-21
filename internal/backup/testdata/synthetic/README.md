@@ -1,7 +1,7 @@
 # Synthetic Tasmota config dump
 
 `synthetic-15.6.0.3.dmp` is a 4096-byte Tasmota settings dump (format 15.6.0.3)
-that decode-config v16.0.0 accepts. It was **not** captured from a device: it
+that decode-config v16 accepts. It was **not** captured from a device: it
 contains only the fake values in `restore.json` (reserved `.invalid` host, obvious
 dummy passwords). Never commit a real dump here.
 
@@ -16,7 +16,7 @@ on both dumps and checks `decoded-secrets.json` against its output. `diff_test.g
 `decoded.json` and `decoded-secrets.json`, and the image build (`.github/workflows/_image.yml`)
 decodes the dump with the arm64 decoder and compares the result with `decoded.json`.
 
-`decoded.json` is the decode-config output for that dump with `header.env`
+`decoded.json` is the decode-config v16.1.0 output for that dump with `header.env`
 removed (as the backup service stores it). It feeds the diff redaction tests.
 
 `synthetic-secrets-15.6.0.3.dmp` is the same dump after restoring

@@ -125,7 +125,7 @@ jobs:
           # version differs per build kind (release, edge, pr), so it is not matched
           [ -n "$out" ]
           docker image inspect tasmofleet:smoke-arm64 --format '{{.Os}}/{{.Architecture}}' | grep -qx linux/arm64
-          # The arm64 decoder (unofficial build, see the Dockerfile) decodes the synthetic backup of the
+          # The arm64 decoder decodes the synthetic backup of the
           # integration tests to exactly the JSON stored next to it (header.env is host info).
           fx=internal/backup/testdata/synthetic
           docker run --rm --platform linux/arm64 --entrypoint /usr/local/bin/decode-config \

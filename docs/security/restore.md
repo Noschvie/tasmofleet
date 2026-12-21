@@ -138,7 +138,7 @@ system before the settings. Code: `internal/restore/files.go`. The archive is se
 
 - A credential in a shape no scrubber knows, outside rules and scripts, would
   be shown (for example a bare token in a friendly name). The explicit field
-  list and the key regex cover the settings decode-config v16.0.0 defines.
+  list and the key regex cover the settings decode-config v16.1.0 defines.
 - A copy decoded by an older decoder (spec 12.2) can hold a value under the name of another setting when the
   layout changed inside the release, so its values are not shown (D1), only which settings differ. "Changed or
   not" is still told, as for every secret row (D2): who can set a setting and take an exact backup can test one guess
