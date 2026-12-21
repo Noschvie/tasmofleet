@@ -1,0 +1,148 @@
+// Package fleetstatus holds the one definition of "ok, warning, critical, unknown" (#1343): Device judges one device,
+// Group rolls the devices of a location up, Top the locations. It is pure: no I/O and no clock.
+package fleetstatus
+
+import (
+	"time"
+
+	"github.com/hellwand/tasmofleet/internal/model"
+)
+
+// Grace is how long a device may be offline before it is critical. A restart, a flash by hand or a short drop of the
+// WLAN ends well inside it.
+const Grace = 5 * time.Minute
+
+// Level is a status. In a roll-up Unknown is worse than OK, because nobody can say that all is well, and better than
+// Warning, because nothing is known to be wrong.
+type Level int
+
+// The levels. Unknown is the zero value: a Group without a production device has nothing to judge.
+const (
+	Unknown Level = iota
+	OK
+	Warning
+	Critical
+)
+
+// String is the word in the UI and the label on /metrics.
+func (l Level) String() string {
+	switch l {
+	case OK:
+		return "ok"
+	case Warning:
+		return "warning"
+	case Critical:
+		return "critical"
+	case Unknown:
+	}
+	return "unknown"
+}
+
+// Reason is why a device is not ok.
+type Reason int
+
+// The reasons, in the order Device returns them.
+const (
+	Offline Reason = iota
+	AuthFailed
+	Stale
+	LocationDiffers
+	PolicyDiffers
+	Outdated
+	BackupFailed
+)
+
+// Facts is what is known of one device. A fact that is not known is false: it is no warning.
+type Facts struct {
+	Production bool // development and lab devices are counted, they never degrade a status (#1335)
+	State      model.HealthState
+	Since      time.Time // when State began; zero: not known
+	Held       bool      // an operation of TasmoFleet holds the device: it is silent on purpose
+
+	LocationDiffers bool // differs from an expected value of its location (locexpect)
+	PolicyDiffers   bool // at least one policy deviation
+	Outdated        bool // a newer stable release exists
+	BackupFailed    bool // the newest backup attempt failed
+}
+
+// Status is the judgement of one device.
+type Status struct {
+	Level   Level
+	Reasons []Reason
+	Offline bool // offline by the rule of Critical, whatever the environment
+}
+
+// Device judges one device.
+func Device(now time.Time, f Facts) Status {
+	var s Status
+	add := func(on bool, l Level, r Reason) {
+		if on {
+			s.Level = max(s.Level, l)
+			s.Reasons = append(s.Reasons, r)
+		}
+	}
+	if f.State != model.HealthUnknown && f.State != "" {
+		s.Level = OK
+	}
+	s.Offline = f.State == model.HealthOffline && !f.Held && now.Sub(f.Since) >= Grace
+	add(s.Offline, Critical, Offline)
+	add(f.State == model.HealthAuthFailed, Warning, AuthFailed)
+	add(f.State == model.HealthStale && !f.Held, Warning, Stale)
+	add(f.LocationDiffers, Warning, LocationDiffers)
+	add(f.PolicyDiffers, Warning, PolicyDiffers)
+	add(f.Outdated, Warning, Outdated)
+	add(f.BackupFailed, Warning, BackupFailed)
+	return s
+}
+
+// Group is the status of a location: the worst of its production devices, and how many there are of each. The zero
+// value is a location without devices.
+type Group struct {
+	Level                          Level
+	Production                     int // = OK + Warning + Critical + Unknown
+	OK, Warning, Critical, Unknown int
+	Other, OtherOffline            int // development and lab devices, and how many of them are offline
+}
+
+// Add counts one device.
+func (g *Group) Add(production bool, s Status) {
+	if !production {
+		g.Other++
+		if s.Offline {
+			g.OtherOffline++
+		}
+		return
+	}
+	g.Production++
+	switch s.Level {
+	case OK:
+		g.OK++
+	case Warning:
+		g.Warning++
+	case Critical:
+		g.Critical++
+	case Unknown:
+		g.Unknown++
+	}
+	switch {
+	case g.Critical > 0:
+		g.Level = Critical
+	case g.Warning > 0:
+		g.Level = Warning
+	case g.Unknown > 0:
+		g.Level = Unknown
+	default:
+		g.Level = OK
+	}
+}
+
+// Top is the worst status of the locations that have a production device; Unknown when none has.
+func Top(gs []Group) Level {
+	var all Group
+	for _, g := range gs {
+		if g.Production > 0 {
+			all.Add(true, Status{Level: g.Level})
+		}
+	}
+	return all.Level
+}
