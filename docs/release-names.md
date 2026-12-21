@@ -52,7 +52,7 @@ runs out, add more. Facts below are taken from Wikipedia; a detail that could no
 41. **Fanad Head** (assigned to 0.61): County Donegal, Ireland. First lit in 1817, after the frigate HMS Saldanha was wrecked below the headland in 1811.
 42. **Lange Jaap** (assigned to 0.62): Den Helder, Netherlands. Built in 1877; at about 63 m the tallest cast-iron lighthouse in Europe.
 43. **Neist Point** (assigned to 0.63): Isle of Skye, Scotland. Lit in 1909 on the most westerly point of Skye.
-44. **Ar-Men**: off the Île de Sein, Brittany, France. Built from 1867 to 1881 on a rock barely above the sea; its keepers called it "hell of hells".
+44. **Ar-Men** (assigned to 0.64): off the Île de Sein, Brittany, France. Built from 1867 to 1881 on a rock barely above the sea; its keepers called it "hell of hells".
 45. **Kõpu**: Hiiumaa, Estonia. First lit in 1531; one of the oldest lighthouses in the world still in use.
 46. **Macquarie**: Vaucluse, Sydney, Australia. The first lighthouse in Australia (original tower 1818, Francis Greenway); the current tower dates from 1883.
 47. **Smalls**: rocks west of Pembrokeshire, Wales. The current tower was lit in 1861 (James Douglass); the 1801 story of keeper Thomas Howell led to three-man crews.

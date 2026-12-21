@@ -4,6 +4,17 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.64.0 "Ar-Men" (2026-12-21)
+
+### Added
+
+- **The Settings tab of an offline device shows its last known settings from the newest backup.** Read-only, with the backup's date and age: broker, port, user, client, topics, encryption, host name, fixed address and Wi-Fi network, so a wrong broker address can be found while the device does not answer. The same view opens for a device in safeboot or on minimal firmware (#1614). Without a readable backup it shows what was last read from the device (#1201, thanks @Noschvie)
+- **The settings of two devices can be compared, also when one of them is offline.** Tick two devices in the list and choose "Compare settings", or start from a device's Backups tab. The page compares the newest decoded backup of each device and shows only what differs. Names, addresses and counters, which always differ, are hidden until you ask for them; secrets are never shown (#1202, thanks @Noschvie)
+
+### Changed
+
+- **An available firmware update no longer turns a location to Warning, and its tile says what is wrong.** The tile names each reason, for example "2 differ from policy · 5 updates available", and opens the device list filtered to the devices it counts. The list shows the reasons as badges, now also "Off location" and "Backup failed". `tasmofleet_status`, `tasmofleet_location_status` and `tasmofleet_location_devices` follow the same rule (#1768, thanks @Noschvie)
+
 ## 0.63.0 "Neist Point" (2026-12-21)
 
 ### Upgrade notes
