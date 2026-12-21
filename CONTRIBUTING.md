@@ -11,6 +11,8 @@ please open an issue before larger changes to agree on the approach.
   quote. A build from the `edge` image reads like `0.15.2+edge (0123456)`.
 - **Pull requests:** one topic per PR, against `main`. CI (`.github/workflows/pr.yml`)
   must be green. Run `make check` locally first; for UI changes also `make e2e-core` and the affected e2e specs.
+  Branches in this repository are named `<type>-<issue>-<slug>` (`fix-1749-two-relays`; type `fix`, `feat`, `docs`,
+  `ci`, `test` or `chore`); the full scheme is in [pull-requests](docs/dev/pull-requests.md#branch-names). Branches of a fork are yours to name.
 - **Rules:** [CLAUDE.md](CLAUDE.md) is the working guide for humans and AI agents
   alike (a short router; details in [docs/dev](docs/dev/ground-rules.md)): test first (tests say why the behaviour matters), no network in tests (use
   the Tasmota simulator), package boundaries, safety rules that must never regress,

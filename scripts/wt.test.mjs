@@ -63,7 +63,10 @@ function sandbox() {
   git(root, "clone", "-q", origin, main);
   writeFileSync(join(main, "README"), "base\n");
   // the repository's own rules: without its line for .claude/worktrees the tests below see the folder as untracked
-  copyFileSync(join(dirname(script), "..", ".gitignore"), join(main, ".gitignore"));
+  copyFileSync(
+    join(dirname(script), "..", ".gitignore"),
+    join(main, ".gitignore"),
+  );
   git(main, "add", "README", ".gitignore");
   git(main, "commit", "-q", "-m", "base");
   git(main, "push", "-q", "origin", "main");
@@ -86,45 +89,88 @@ test("new: a worktree in .claude/worktrees on a new branch from the fetched orig
   const s = sandbox();
   const moved = s.commit(s.other, "later.txt", "x\n", "main moved on");
   s.git(s.other, "push", "-q", "origin", "main");
-  const r = s.wt(s.main, "new", "fix-x");
+  const r = s.wt(s.main, "new", "fix-5-x");
   assert.equal(r.status, 0, r.stderr);
-  const path = s.path("fix-x");
+  const path = s.path("fix-5-x");
   assert.equal(r.stdout.trim(), path, "prints the path of the worktree");
-  assert.equal(s.git(path, "rev-parse", "--abbrev-ref", "HEAD"), "fix-x");
+  assert.equal(s.git(path, "rev-parse", "--abbrev-ref", "HEAD"), "fix-5-x");
   assert.equal(
     s.git(path, "rev-parse", "HEAD"),
     moved,
     "cut from the fetched origin/main",
   );
   assert.equal(
-    spawnSync("git", ["config", "branch.fix-x.merge"], {
+    spawnSync("git", ["config", "branch.fix-5-x.merge"], {
       cwd: path,
       env: { ...process.env, GIT_CONFIG_GLOBAL: join(s.root, "gitconfig") },
     }).status,
     1,
-    "the branch must not track origin/main: its first push is git push -u origin fix-x",
+    "the branch must not track origin/main: its first push is git push -u origin fix-5-x",
   );
 });
 
 test("new: works from inside another worktree, with an explicit base, and refuses what already exists", () => {
   const s = sandbox();
-  const first = s.path("a");
-  assert.equal(s.wt(s.main, "new", "a").status, 0);
+  const first = s.path("feat-1-a");
+  assert.equal(s.wt(s.main, "new", "feat-1-a").status, 0);
   const tip = s.commit(first, "a.txt", "a\n", "work on a");
   // from inside a worktree the new one still lands in the MAIN clone, based on the given base
-  const r = s.wt(first, "new", "b", "a");
+  const r = s.wt(first, "new", "feat-2-b", "feat-1-a");
   assert.equal(r.status, 0, r.stderr);
-  const second = s.path("b");
+  const second = s.path("feat-2-b");
   assert.equal(r.stdout.trim(), second);
   assert.equal(s.git(second, "rev-parse", "HEAD"), tip);
-  const again = s.wt(s.main, "new", "a");
+  const again = s.wt(s.main, "new", "feat-1-a");
   assert.equal(again.status, 1, "branch and directory exist");
   assert.match(again.stderr, /already exists/);
-  const badBase = s.wt(s.main, "new", "c", "no-such-ref");
+  const badBase = s.wt(s.main, "new", "feat-3-c", "no-such-ref");
   assert.equal(badBase.status, 1);
-  assert.equal(existsSync(s.path("c")), false);
+  assert.equal(existsSync(s.path("feat-3-c")), false);
   for (const topic of ["Bad Name", "../x", "a/b", ".hidden", ""]) {
     assert.equal(s.wt(s.main, "new", topic).status, 2, `topic '${topic}'`);
+  }
+});
+
+test("new: the branch name follows the naming scheme of docs/dev/pull-requests.md, or nothing is created", () => {
+  // A fixed scheme keeps the branch list readable and lets a person tell from the name alone what a branch is
+  // for and which issue it belongs to (#1784). wt.sh is where agents create branches, so the scheme is enforced
+  // here: a name outside it is refused before any worktree or branch exists.
+  const s = sandbox();
+  for (const topic of [
+    "fix-1749-two-relays",
+    "feat-1342-expected-values",
+    "docs-1349-bridge",
+    "ci-1291-devcontainer",
+    "test-focus-and-live",
+    "chore-tidy-go-sum",
+    "train-0660",
+    "release-0660",
+  ]) {
+    const r = s.wt(s.main, "new", topic);
+    assert.equal(r.status, 0, `${topic}: ${r.stderr}`);
+    assert.ok(existsSync(s.path(topic)), topic);
+  }
+  for (const topic of [
+    "flaky-focus-and-live", // no known type
+    "fix", // type alone
+    "fix-", // empty slug
+    "fix-1749", // issue without a slug
+    "fix-1749-Two-Relays", // upper case
+    "fix--two", // empty part
+    "fix-two-", // trailing dash
+    "fix-0-x", // issue 0 does not exist
+    "fix_1749_two", // underscores
+    "fix-1749.two", // dots
+    "train-066", // a train is train- and four digits
+    "train-0660-x",
+    "release-0.66.0", // no dots
+    "release-66", // four digits, like the train
+  ]) {
+    const r = s.wt(s.main, "new", topic);
+    assert.equal(r.status, 2, `topic '${topic}' must be refused`);
+    assert.match(r.stderr, /naming scheme/, topic);
+    assert.equal(existsSync(s.path(topic)), false, topic);
+    assert.equal(s.git(s.main, "branch", "--list", topic), "", topic);
   }
 });
 
@@ -135,7 +181,7 @@ test("new leaves the working tree of the main checkout alone", () => {
   writeFileSync(join(s.main, "README"), "edited, not committed\n");
   writeFileSync(join(s.main, "untracked.txt"), "mine\n");
   const before = s.git(s.main, "status", "--porcelain");
-  assert.equal(s.wt(s.main, "new", "t").status, 0);
+  assert.equal(s.wt(s.main, "new", "fix-1-t").status, 0);
   assert.equal(s.git(s.main, "status", "--porcelain"), before);
   assert.equal(
     readFileSync(join(s.main, "README"), "utf8"),
@@ -146,8 +192,8 @@ test("new leaves the working tree of the main checkout alone", () => {
 
 test("list: shows branch, head and whether the branch is contained in origin/main", () => {
   const s = sandbox();
-  s.wt(s.main, "new", "t");
-  const path = s.path("t");
+  s.wt(s.main, "new", "fix-1-t");
+  const path = s.path("fix-1-t");
   const line = (out, p) => out.split("\n").find((l) => l.startsWith(p)) ?? "";
   let r = s.wt(s.main, "list");
   assert.equal(r.status, 0, r.stderr);
@@ -167,46 +213,46 @@ test("list: shows branch, head and whether the branch is contained in origin/mai
 test("done refuses a branch with commits that are not on origin/main, and removes nothing", () => {
   // The whole point of the check: work that exists only in this worktree is lost with it.
   const s = sandbox();
-  s.wt(s.main, "new", "t");
-  const path = s.path("t");
+  s.wt(s.main, "new", "fix-1-t");
+  const path = s.path("fix-1-t");
   s.commit(path, "t.txt", "t\n", "the unmerged work");
-  const r = s.wt(s.main, "done", "t");
+  const r = s.wt(s.main, "done", "fix-1-t");
   assert.equal(r.status, 1);
   assert.match(r.stderr, /the unmerged work/, "names what is missing");
   assert.ok(existsSync(path), "worktree kept");
-  assert.ok(s.git(s.main, "branch", "--list", "t"), "branch kept");
+  assert.ok(s.git(s.main, "branch", "--list", "fix-1-t"), "branch kept");
 });
 
 test("done refuses a dirty tree even when every commit is on main", () => {
   // Contained commits say nothing about files that were never committed.
   const s = sandbox();
-  s.wt(s.main, "new", "t");
-  const path = s.path("t");
+  s.wt(s.main, "new", "fix-1-t");
+  const path = s.path("fix-1-t");
   s.commit(path, "t.txt", "t\n", "work");
-  s.git(path, "push", "-q", "origin", "t:main");
+  s.git(path, "push", "-q", "origin", "fix-1-t:main");
   writeFileSync(join(path, "t.txt"), "edited after the commit\n");
-  let r = s.wt(s.main, "done", "t");
+  let r = s.wt(s.main, "done", "fix-1-t");
   assert.equal(r.status, 1);
   assert.match(r.stderr, /uncommitted or untracked/);
   assert.ok(existsSync(path));
 
   s.git(path, "checkout", "--", "t.txt");
   writeFileSync(join(path, "new-file.txt"), "never added\n");
-  r = s.wt(s.main, "done", "t");
+  r = s.wt(s.main, "done", "fix-1-t");
   assert.equal(r.status, 1, "an untracked file counts as dirty too");
   assert.match(r.stderr, /new-file\.txt/);
   assert.ok(existsSync(path));
-  assert.ok(s.git(s.main, "branch", "--list", "t"));
+  assert.ok(s.git(s.main, "branch", "--list", "fix-1-t"));
 });
 
 test("done refuses a worktree that contains another one", () => {
   // The inner one sits in an ignored folder, so git status does not show it and its unsaved files would be lost.
   const s = sandbox();
-  s.wt(s.main, "new", "outer");
-  const inner = join(s.path("outer"), ".claude", "worktrees", "inner");
+  s.wt(s.main, "new", "fix-4-outer");
+  const inner = join(s.path("fix-4-outer"), ".claude", "worktrees", "inner");
   s.git(s.main, "worktree", "add", "-q", inner, "-b", "inner");
   writeFileSync(join(inner, "unsaved.txt"), "only here\n");
-  const r = s.wt(s.main, "done", "outer");
+  const r = s.wt(s.main, "done", "fix-4-outer");
   assert.equal(r.status, 1);
   assert.match(r.stderr, /contains other worktrees.*inner/);
   assert.ok(existsSync(join(inner, "unsaved.txt")));
@@ -214,18 +260,18 @@ test("done refuses a worktree that contains another one", () => {
 
 test("done after a fast-forward merge removes worktree and local branch, not the remote branch", () => {
   const s = sandbox();
-  s.wt(s.main, "new", "t");
-  const path = s.path("t");
+  s.wt(s.main, "new", "fix-1-t");
+  const path = s.path("fix-1-t");
   s.commit(path, "t.txt", "t\n", "work");
-  s.git(path, "push", "-q", "-u", "origin", "t");
-  s.git(path, "push", "-q", "origin", "t:main"); // the maintainer's fast-forward push
-  const r = s.wt(s.main, "done", "t");
+  s.git(path, "push", "-q", "-u", "origin", "fix-1-t");
+  s.git(path, "push", "-q", "origin", "fix-1-t:main"); // the maintainer's fast-forward push
+  const r = s.wt(s.main, "done", "fix-1-t");
   assert.equal(r.status, 0, r.stderr);
   assert.equal(existsSync(path), false);
-  assert.equal(s.git(s.main, "branch", "--list", "t"), "");
+  assert.equal(s.git(s.main, "branch", "--list", "fix-1-t"), "");
   assert.match(
-    s.git(s.root, "--git-dir", s.origin, "branch", "--list", "t"),
-    /\bt\b/,
+    s.git(s.root, "--git-dir", s.origin, "branch", "--list", "fix-1-t"),
+    /\bfix-1-t\b/,
     "the remote branch is never deleted",
   );
 });
@@ -250,11 +296,11 @@ test("done after a cherry-picked merge: same patch, different commit id, still c
   // Merge trains and rebases put the content on main under new commit ids, so the branch tip is not an
   // ancestor of main and `git branch -d` would refuse. The check has to go by patch.
   const s = sandbox();
-  s.wt(s.main, "new", "t");
-  const path = s.path("t");
+  s.wt(s.main, "new", "fix-1-t");
+  const path = s.path("fix-1-t");
   const mine = s.commit(path, "t.txt", "t\n", "work");
-  s.git(path, "push", "-q", "-u", "origin", "t");
-  cherryPickToMain(s, "t");
+  s.git(path, "push", "-q", "-u", "origin", "fix-1-t");
+  cherryPickToMain(s, "fix-1-t");
   s.git(s.main, "fetch", "-q", "origin");
   assert.notEqual(
     spawnSync("git", ["merge-base", "--is-ancestor", mine, "origin/main"], {
@@ -263,13 +309,13 @@ test("done after a cherry-picked merge: same patch, different commit id, still c
     0,
     "precondition: the branch tip is NOT an ancestor of origin/main",
   );
-  const r = s.wt(s.main, "done", "t");
+  const r = s.wt(s.main, "done", "fix-1-t");
   assert.equal(r.status, 0, r.stderr);
   assert.equal(existsSync(path), false);
-  assert.equal(s.git(s.main, "branch", "--list", "t"), "");
+  assert.equal(s.git(s.main, "branch", "--list", "fix-1-t"), "");
   assert.match(
-    s.git(s.root, "--git-dir", s.origin, "branch", "--list", "t"),
-    /\bt\b/,
+    s.git(s.root, "--git-dir", s.origin, "branch", "--list", "fix-1-t"),
+    /\bfix-1-t\b/,
     "the remote branch is never deleted",
   );
 });
@@ -277,13 +323,13 @@ test("done after a cherry-picked merge: same patch, different commit id, still c
 test("done refuses when only some commits of the branch were cherry-picked, and names the others", () => {
   // A branch is contained only when EVERY commit is; one landed commit must not release the rest.
   const s = sandbox();
-  s.wt(s.main, "new", "t");
-  const path = s.path("t");
+  s.wt(s.main, "new", "fix-1-t");
+  const path = s.path("fix-1-t");
   s.commit(path, "one.txt", "1\n", "first, landed");
   s.commit(path, "two.txt", "2\n", "second, not landed");
-  s.git(path, "push", "-q", "-u", "origin", "t");
-  cherryPickToMain(s, "t", "first, landed");
-  const r = s.wt(s.main, "done", "t");
+  s.git(path, "push", "-q", "-u", "origin", "fix-1-t");
+  cherryPickToMain(s, "fix-1-t", "first, landed");
+  const r = s.wt(s.main, "done", "fix-1-t");
   assert.equal(r.status, 1);
   assert.match(r.stderr, /second, not landed/);
   assert.doesNotMatch(r.stderr, /first, landed/);
@@ -300,10 +346,10 @@ test("done never removes the main checkout, an unknown topic, or the worktree th
   assert.equal(r.status, 1);
   assert.match(r.stderr, /no worktree has the branch/);
 
-  s.wt(s.main, "new", "t");
-  const path = s.path("t");
+  s.wt(s.main, "new", "fix-1-t");
+  const path = s.path("fix-1-t");
   mkdirSync(join(path, "sub"));
-  r = s.wt(join(path, "sub"), "done", "t");
+  r = s.wt(join(path, "sub"), "done", "fix-1-t");
   assert.equal(r.status, 1, "an empty branch is contained, but cwd is inside");
   assert.match(r.stderr, /inside/);
   assert.ok(existsSync(path));
@@ -311,10 +357,10 @@ test("done never removes the main checkout, an unknown topic, or the worktree th
 
 test("done removes a worktree whose branch never got a commit (nothing to lose)", () => {
   const s = sandbox();
-  s.wt(s.main, "new", "t");
-  const r = s.wt(s.main, "done", "t");
+  s.wt(s.main, "new", "fix-1-t");
+  const r = s.wt(s.main, "done", "fix-1-t");
   assert.equal(r.status, 0, r.stderr);
-  assert.equal(existsSync(s.path("t")), false);
+  assert.equal(existsSync(s.path("fix-1-t")), false);
 });
 
 const realGit = spawnSync("sh", ["-c", "command -v git"], {
@@ -340,18 +386,18 @@ test("done does not read a failing git cherry as 'everything is contained'", () 
   // empty means "contained": the branch with unmerged work would be deleted (the tip left only as a dangling
   // commit). A failed check has to refuse, like a failed fetch of the base does.
   const s = sandbox();
-  s.wt(s.main, "new", "t");
-  const path = s.path("t");
+  s.wt(s.main, "new", "fix-1-t");
+  const path = s.path("fix-1-t");
   s.commit(path, "t.txt", "t\n", "the unmerged work");
   const wt = gitShim(
     s,
     'for a in "$@"; do [ "$a" = cherry ] && exit 128; done',
   );
-  let r = wt(s.main, "done", "t");
+  let r = wt(s.main, "done", "fix-1-t");
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stderr, /containment unknown/);
   assert.ok(existsSync(path), "worktree kept");
-  assert.ok(s.git(s.main, "branch", "--list", "t"), "branch kept");
+  assert.ok(s.git(s.main, "branch", "--list", "fix-1-t"), "branch kept");
   r = wt(s.main, "list");
   assert.doesNotMatch(
     r.stdout,
@@ -365,8 +411,8 @@ test("done keeps the branch when a commit lands in the worktree after the check"
   // Between the containment check and the delete the worktree is still alive: a commit made in that window was
   // never checked. The branch is deleted only at the tip that was checked.
   const s = sandbox();
-  s.wt(s.main, "new", "t");
-  const path = s.path("t");
+  s.wt(s.main, "new", "fix-1-t");
+  const path = s.path("fix-1-t");
   const late = join(s.root, "late-commit.sh");
   writeFileSync(
     late,
@@ -376,11 +422,11 @@ test("done keeps the branch when a commit lands in the worktree after the check"
     s,
     `for a in "$@"; do [ "$a" = remove ] && (sh ${late}) >/dev/null; done`,
   );
-  const r = wt(s.main, "done", "t");
+  const r = wt(s.main, "done", "fix-1-t");
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stderr, /moved after the check/);
   assert.match(
-    s.git(s.main, "log", "-1", "--format=%s", "refs/heads/t"),
+    s.git(s.main, "log", "-1", "--format=%s", "refs/heads/fix-1-t"),
     /late work/,
     "the late commit is still reachable from the branch",
   );
@@ -391,19 +437,19 @@ test("done refuses a merge commit that origin/main does not contain, although gi
   // conflict resolution, a file added in the merge), so a branch whose side commits are on main but whose
   // merge commit is not must not be released.
   const s = sandbox();
-  s.wt(s.main, "new", "t");
-  const path = s.path("t");
+  s.wt(s.main, "new", "fix-1-t");
+  const path = s.path("fix-1-t");
   s.commit(path, "t.txt", "t\n", "work");
   s.git(path, "checkout", "-q", "-b", "side", "main");
   s.commit(path, "side.txt", "s\n", "side work");
-  s.git(path, "checkout", "-q", "t");
+  s.git(path, "checkout", "-q", "fix-1-t");
   writeFileSync(join(path, "only-in-merge.txt"), "m\n");
   s.git(path, "merge", "-q", "--no-ff", "--no-commit", "side");
   s.git(path, "add", "only-in-merge.txt");
   s.git(path, "commit", "-q", "-m", "the merge");
-  s.git(path, "push", "-q", "origin", "t");
-  cherryPickToMain(s, "t", "work", "side work");
-  const r = s.wt(s.main, "done", "t");
+  s.git(path, "push", "-q", "origin", "fix-1-t");
+  cherryPickToMain(s, "fix-1-t", "work", "side work");
+  const r = s.wt(s.main, "done", "fix-1-t");
   assert.equal(r.status, 1, r.stderr);
   assert.match(r.stderr, /the merge/);
   assert.ok(existsSync(path), "worktree kept");

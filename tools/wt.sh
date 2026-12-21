@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Create, list and remove the git worktree of a change (#775).
 #
-#   tools/wt.sh new <topic> [base]   .claude/worktrees/<topic> on a new branch <topic> from base (default origin/main), after a fetch
+#   tools/wt.sh new <topic> [base]   .claude/worktrees/<topic> on a new branch <topic> from base (default origin/main), after a fetch;
+#                                    <topic> must follow the branch naming scheme (see in_scheme)
 #   tools/wt.sh list                 every worktree with its branch, head and whether the branch is contained in origin/main
 #   tools/wt.sh done <topic>         remove the worktree and the local branch <topic>, only when it is safe
 #
@@ -48,7 +49,18 @@ fetch() {
 	fi
 }
 
-# Branch names a topic may have: one path segment, so that the directory name is predictable.
+# Branch names a topic may have: the naming scheme of docs/dev/pull-requests.md (Branch names). One path
+# segment, so that the directory name is predictable, and readable at a glance: what kind of change, which issue.
+#   <type>-<issue>-<slug>   type fix, feat, docs, ci, test or chore; issue the GitHub number (no leading 0)
+#   <type>-<slug>           the same, for the rare change without an issue
+#   train-NNNN              a merge train, NNNN the version without dots (train-0660 for 0.66.0)
+#   release-NNNN            the release PR of that version (release-0660)
+# The slug is lower-case words of letters and digits joined by single dashes, the first starting with a letter.
+# `done` only needs a name it can find (valid_topic), so branches made before the scheme can still be removed.
+BRANCH_SCHEME='^((fix|feat|docs|ci|test|chore)-([1-9][0-9]*-)?[a-z][a-z0-9]*(-[a-z0-9]+)*|(train|release)-[0-9]{4})$'
+in_scheme() {
+	[[ $1 =~ $BRANCH_SCHEME ]] && git check-ref-format --branch "$1" >/dev/null 2>&1
+}
 valid_topic() {
 	[[ $1 =~ ^[a-z0-9][a-z0-9._-]*$ ]] && git check-ref-format --branch "$1" >/dev/null 2>&1
 }
@@ -73,8 +85,9 @@ missing_commits() {
 cmd_new() {
 	local topic=${1:-} base=${2:-$MAIN_REF}
 	[ $# -ge 1 ] && [ $# -le 2 ] || usage
-	valid_topic "$topic" || {
-		echo "wt: invalid topic '$topic' (lower case letters, digits, . _ -; a valid branch name)" >&2
+	in_scheme "$topic" || {
+		echo "wt: invalid topic '$topic': not in the branch naming scheme (<type>-<issue>-<slug>, <type>-<slug>, train-NNNN or release-NNNN;" >&2
+		echo "wt: type fix, feat, docs, ci, test or chore; see docs/dev/pull-requests.md, Branch names)" >&2
 		exit 2
 	}
 	local path

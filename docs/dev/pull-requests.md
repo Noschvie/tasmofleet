@@ -75,8 +75,31 @@ is in [releasing](releasing.md).
 
 ## Branches and worktrees
 
-After a pull request is merged into `main`, its branch is deleted on origin and the
-local worktree and branch are removed. Before deleting, check containment:
+### Branch names
+
+Every branch on origin has one of these names (#1784); releases are named by their tags, not by branches.
+
+| Name | For | Example |
+| ---- | --- | ------- |
+| `<type>-<issue>-<slug>` | a change with an issue; type `fix`, `feat`, `docs`, `ci`, `test` or `chore` | `fix-1749-two-relays` |
+| `<type>-<slug>` | the same, only for a change without an issue | `test-focus-and-live` |
+| `train-NNNN` | a merge train, NNNN the version without dots | `train-0660` for 0.66.0 |
+| `release-NNNN` | the release PR of that version (only the release commit) | `release-0660` |
+| `renovate/<group>` | made by Renovate, never by hand | `renovate/go-modules` |
+| `claude/<name>` | given to a cloud agent session by the platform, never chosen by hand | `claude/project-thread-qhnrtn` |
+
+`<issue>` is the GitHub number, `<slug>` two to five lower-case words of letters and digits joined by single dashes,
+the first starting with a letter. `fix` is a bug, `feat` new behaviour, `docs` documentation only, `ci` workflows and
+build tooling, `test` tests only (a flaky test included), `chore` anything else without a user-visible change (a
+dependency tidy-up). A branch carries the issue the PR closes, the first one when it closes several. `train-NNNN` and
+`release-NNNN` live only until they land; what stays is the tag `vX.Y.Z` ([releasing](releasing.md)). Outside
+contributors' fork branches are theirs to name. `tools/wt.sh new` refuses any other name; a branch made by hand follows the same table.
+
+### Deleting branches
+
+After a pull request is merged into `main`, its branch is deleted on origin in the same step (`git push origin --delete
+<branch>`, by whoever landed it) and the local worktree and branch are removed. This includes the members of a merge
+train whose PRs were closed instead of marked merged, and the train branch itself. Before deleting, check containment:
 `git cherry origin/main <branch>` shows only `-` lines, or the branch's diff against
 `main` is empty (rebased or squashed work). Branches with uncontained changes are never
 deleted silently.
