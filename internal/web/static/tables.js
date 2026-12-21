@@ -1401,8 +1401,10 @@
     }
   });
   document.addEventListener("htmx:afterSwap", function (e) {
-    applyGroups(); // a live reload brings the blocks open: fold them before the focus is put back, not after settle
     var t = e.detail && e.detail.target;
+    // a live reload brings the blocks open: fold them before the focus is put back, not after settle. Only what was
+    // swapped is asked: this runs for every live cell too, about 90 times a second on 60 devices (#1059, #1759)
+    applyGroups(t || e.target);
     if (!t) {
       restoreHeldFocus(e.target);
       return;
@@ -2632,13 +2634,13 @@
       return [];
     }
   }
-  function applyGroups() {
+  function applyGroups(root) {
     var closed = closedGroups();
-    document.querySelectorAll("button.grp-btn[data-grp]").forEach(function (b) {
+    root.querySelectorAll("button.grp-btn[data-grp]").forEach(function (b) {
       b.disabled = false;
       b.setAttribute("aria-expanded", String(closed.indexOf(b.getAttribute("data-grp")) < 0));
     });
-    document.querySelectorAll("[data-grp-row]").forEach(function (r) {
+    root.querySelectorAll("[data-grp-row]").forEach(function (r) {
       r.hidden = closed.indexOf(r.getAttribute("data-grp-row")) >= 0;
     });
   }
@@ -2660,7 +2662,7 @@
     } catch (err) {
       /* no storage: the fold lasts until the next reload of the list */
     }
-    applyGroups();
+    applyGroups(document);
     if (at < 0) {
       // a folded device is not selected: a bulk action must not reach devices the person cannot see
       document.querySelectorAll('[data-grp-row="' + CSS.escape(k) + '"] input[type="checkbox"]:checked').forEach(function (box) {
@@ -2674,7 +2676,7 @@
 
   function enhance() {
     markEmptyCells();
-    applyGroups();
+    applyGroups(document);
     document
       .querySelectorAll("table[data-table][data-cols]")
       .forEach(function (t) {

@@ -286,6 +286,30 @@ for (const [width, height] of [
   });
 }
 
+// Why: the head shrinks when it sticks. At the end of the page there is no room below to give, so a page that is shorter
+// even for one layout is scrolled back: the person at the last lines of the page is thrown up by the height the head
+// lost, and on a short page the head lets go again at once.
+for (const [path, width, height] of [
+  ["", 375, 812],
+  ["/replace", 800, 700],
+] as const) {
+  test(`the page stays at its end when the head sticks there (${path || "overview"}, ${width}px)`, async ({ page }) => {
+    await page.setExtraHTTPHeaders(adam);
+    await page.setViewportSize({ width, height });
+    const href = await deviceHref(page, "esp32-dimmer");
+    await page.goto(app.url + href + path);
+    await expect(page.locator(".devhd-stick")).toBeVisible();
+    // the distance to the end, not scrollY: a live refresh may change what the page holds
+    await page.evaluate(() => scrollTo(0, document.documentElement.scrollHeight));
+    await expect(page.locator(".devhd-stick")).toHaveAttribute("data-stuck", "");
+    const left = await page.evaluate(async () => {
+      await new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
+      return document.documentElement.scrollHeight - innerHeight - scrollY;
+    });
+    expect(left, "px between the window and the end of the page").toBeLessThanOrEqual(1);
+  });
+}
+
 // #1305: the maintainer asked for the relays and the stability to be visible without scrolling on a laptop. A laptop
 // window is about 1280x650 after the browser's own bars. The tiles were a 116 px row that left barely half of the
 // Stability card above the status bar; the compact row shows at least three quarters of it (its verdict and the restart

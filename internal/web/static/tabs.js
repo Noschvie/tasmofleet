@@ -185,6 +185,9 @@
     // getBoundingClientRect, not offsetHeight: the height is fractional on a zoomed or high-density screen and a rounded
     // value would leave the content a fraction of a pixel off
     var full = head.getBoundingClientRect().height;
+    // Room for the whole head while the short one is measured: without it the page is shorter for that one layout, and at
+    // the page's end the browser pulls the scroll position back by what the head lost. On a short page that unsticks it (#1759).
+    head.style.setProperty("--stick-lost", full + "px");
     head.setAttribute("data-stuck", "");
     head.style.setProperty(
       "--stick-lost",

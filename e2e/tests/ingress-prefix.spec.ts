@@ -235,8 +235,9 @@ test("a tab keeps its selection and shows no banner while the stream ends and re
   });
   expect(seen.states.filter((s) => s !== "live"), "the indicator never left live").toEqual([]);
   // the list reloads on every inventory event while the fleet settles (also on a direct tab); what the reconnect
-  // adds is the one reload of the resync right after the second open, never a train of them
+  // adds is the one reload of the resync right after the second open, never a train of them. Two are allowed: a device
+  // of the fleet may report a change of its own within the same three seconds
   const reopened = Number(seen.log.filter((l) => l.endsWith(" open"))[1].split(" ")[0]);
   const after = seen.log.filter((l) => l.endsWith(" reload") && Number(l.split(" ")[0]) >= reopened && Number(l.split(" ")[0]) < reopened + 3000);
-  expect(after.length, `reloads within 3 s of the reconnect: ${seen.log.join(" | ")}`).toBeLessThanOrEqual(1);
+  expect(after.length, `reloads within 3 s of the reconnect: ${seen.log.join(" | ")}`).toBeLessThanOrEqual(2);
 });
