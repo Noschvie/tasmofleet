@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"context"
 	"encoding/json"
+	"errors"
 	"slices"
 	"strconv"
 	"strings"
@@ -19,7 +20,7 @@ import (
 // The Settings tab of a device that cannot be asked now, offline (#1201) or on limited firmware (#1614): what
 // TasmoFleet knows about its settings, read-only, with where it is from and how old it is.
 
-// lastKnown is that view. At is zero when nothing is known.
+// lastKnown is that view. Without Cards nothing is known; At is zero when the age of what is known is not.
 type lastKnown struct {
 	Why   string // why nothing can be changed now
 	Cards []lastKnownCard
@@ -29,6 +30,8 @@ type lastKnown struct {
 	FromBackup bool
 	Took       string
 	Backups    string // the Backups tab
+	// Newer is how old the values are that were read after that backup and are shown in place of its own; "" for none.
+	Newer string
 }
 
 type lastKnownCard struct {
@@ -56,7 +59,7 @@ type knownValues struct {
 }
 
 // newestDecoded opens the newest decoded backup of a device; false when there is no usable one. A copy an older decoder
-// made is passed over, as the policy does: its values may be wrong.
+// made is passed over, as the policy does: its values may be wrong. So is one that cannot be read, for the one before it.
 func (h *handler) newestDecoded(ctx context.Context, id model.DeviceID) ([]byte, model.Backup, bool) {
 	if h.d.Backups == nil {
 		return nil, model.Backup{}, false
@@ -66,21 +69,24 @@ func (h *handler) newestDecoded(ctx context.Context, id model.DeviceID) ([]byte,
 		h.log.WarnContext(ctx, "newest decoded backup: list", "device", id, "err", err)
 		return nil, model.Backup{}, false
 	}
-	var newest model.Backup
+	list = slices.DeleteFunc(slices.Clone(list), func(b model.Backup) bool {
+		return b.DeviceID != id || b.Kind != model.BackupDecoded || backup.DecodedByOlder(b)
+	})
+	slices.SortFunc(list, func(a, b model.Backup) int { return b.TakenAt.Compare(a.TakenAt) })
 	for _, b := range list {
-		if b.DeviceID == id && b.Kind == model.BackupDecoded && !backup.DecodedByOlder(b) && b.TakenAt.After(newest.TakenAt) {
-			newest = b
+		doc, _, err := h.d.Backups.Open(ctx, b.ID)
+		if err == nil && !json.Valid(doc) {
+			err = errors.New("not JSON")
 		}
+		if err == nil {
+			return doc, b, true
+		}
+		if ctx.Err() != nil {
+			break
+		}
+		h.log.WarnContext(ctx, "newest decoded backup: unreadable", "backup", b.ID, "err", err)
 	}
-	if newest.ID == 0 {
-		return nil, newest, false
-	}
-	doc, _, err := h.d.Backups.Open(ctx, newest.ID)
-	if err != nil {
-		h.log.WarnContext(ctx, "newest decoded backup: unreadable", "backup", newest.ID, "err", err)
-		return nil, newest, false
-	}
-	return doc, newest, true
+	return nil, model.Backup{}, false
 }
 
 // knownFromDecoded reads a decoded backup (decode-config JSON); false when it is none.
@@ -122,7 +128,8 @@ func knownFromDecoded(doc []byte) (knownValues, bool) {
 }
 
 // knownFromMemory is what is known without a backup: the last settings read of this run and what the device reported
-// about itself. The time is that of the oldest part, so the page never says a value is newer than it is.
+// about itself. The time is that of the oldest part that has one; the broker and the relay names have none, so the page
+// says "or earlier".
 func (h *handler) knownFromMemory(d model.Device) (knownValues, time.Time) {
 	k := knownValues{V: map[string]string{}, Names: d.RelayNames, GroupTopics: d.GroupTopics()}
 	at := d.Net.ReadAt
@@ -133,22 +140,36 @@ func (h *handler) knownFromMemory(d model.Device) (knownValues, time.Time) {
 	if d.MQTTHost != "" {
 		k.V["MqttHost"], k.V["MqttPort"] = d.MQTTHost, strconv.Itoa(d.MQTTPort)
 	}
-	if snap, ok := h.d.Settings.Last(d.ID); ok {
-		for key, v := range snap.Values {
-			k.V[key] = v
-		}
-		k.NTP = setOnly([]string{snap.Values["NtpServer1"], snap.Values["NtpServer2"], snap.Values["NtpServer3"]})
-		if _, read := snap.Values["FriendlyName1"]; read {
-			k.Names = nil
-			for i := 1; i <= friendlyKeys; i++ {
-				k.Names = append(k.Names, snap.Values["FriendlyName"+strconv.Itoa(i)])
-			}
-		}
-		if at.IsZero() || snap.At.Before(at) {
-			at = snap.At
+	older := func(t time.Time) {
+		if !t.IsZero() && (at.IsZero() || t.Before(at)) {
+			at = t
 		}
 	}
+	if len(k.GroupTopics) > 0 {
+		older(d.GroupTopicReadAt)
+		older(d.MoreGroupTopicsReadAt)
+	}
+	if snap, ok := h.d.Settings.Last(d.ID); ok {
+		k.take(snap)
+		older(snap.At)
+	}
 	return k, at
+}
+
+// take puts the values of a settings read in place of the ones k has.
+func (k *knownValues) take(snap settings.Snapshot) {
+	for key, v := range snap.Values {
+		k.V[key] = v
+	}
+	if _, read := snap.Values["NtpServer1"]; read {
+		k.NTP = setOnly([]string{snap.Values["NtpServer1"], snap.Values["NtpServer2"], snap.Values["NtpServer3"]})
+	}
+	if _, read := snap.Values["FriendlyName1"]; read {
+		k.Names = nil
+		for i := 1; i <= friendlyKeys; i++ {
+			k.Names = append(k.Names, snap.Values["FriendlyName"+strconv.Itoa(i)])
+		}
+	}
 }
 
 // setOnly drops the entries that are not set: empty, or the address 0.0.0.0.
@@ -177,15 +198,18 @@ func (h *handler) lastKnownOf(ctx context.Context, d model.Device, why string) *
 			if s := triggerShort(b.Trigger); s != "" {
 				p.Took = " (" + s + ")"
 			}
+			if snap, read := h.d.Settings.Last(d.ID); read && snap.At.After(b.TakenAt) { // a change since the backup must show
+				k.take(snap)
+				p.Newer = newReadAge(h.d.Clock.Now(), snap.At).Words
+			}
 		}
 	}
 	if !ok {
 		k, p.At = h.knownFromMemory(d)
 	}
-	if p.At.IsZero() {
-		return p
+	if !p.At.IsZero() {
+		p.Words = newReadAge(h.d.Clock.Now(), p.At).Words
 	}
-	p.Words = newReadAge(h.d.Clock.Now(), p.At).Words
 	p.Cards = k.cards(d, h.relaysOf(d))
 	return p
 }
@@ -202,6 +226,9 @@ func (k knownValues) cards(d model.Device, relays int) []lastKnownCard {
 		switch f.Kind {
 		case settings.KindToggle:
 			v = onOff(v)
+			if key == "SetOption19" { // on stops the announcement, and the form's help that says so is not here
+				v = map[string]string{"On": "Stopped", "Off": "Announced"}[v]
+			}
 		case settings.KindSelect:
 			for _, o := range f.Options {
 				if o.Value == v {
@@ -209,6 +236,9 @@ func (k knownValues) cards(d model.Device, relays int) []lastKnownCard {
 				}
 			}
 		case settings.KindText, settings.KindNumber, settings.KindPassword:
+			if key == "FullTopic" && v == "" {
+				v = "%prefix%/%topic%/" // what Tasmota uses then
+			}
 		}
 		return []ui.KVRow{{Key: settingsWords[key].Label, Value: cmp.Or(v, "Not set"), Mono: mono && v != "", Soft: mono && v != ""}}
 	}
@@ -246,8 +276,12 @@ func (k knownValues) cards(d model.Device, relays int) []lastKnownCard {
 	if last == k.IP {
 		last = ""
 	}
+	var broker string // the one the device reported, which may be newer than the backup
+	if d.MQTTHost != "" && (d.MQTTHost != k.V["MqttHost"] || strconv.Itoa(d.MQTTPort) != k.V["MqttPort"]) {
+		broker = d.MQTTHost + ":" + strconv.Itoa(d.MQTTPort)
+	}
 	cards := []lastKnownCard{
-		{ID: "mqtt", Name: "MQTT", Rows: slices.Concat(field("SetOption3", false), field("MqttHost", true), field("MqttPort", true), text("Encrypted (TLS)", k.TLS), field("MqttUser", true), text("MQTT password", k.Password),
+		{ID: "mqtt", Name: "MQTT", Rows: slices.Concat(field("SetOption3", false), field("MqttHost", true), field("MqttPort", true), mono("Last reported broker", broker), text("Encrypted (TLS)", k.TLS), field("MqttUser", true), text("MQTT password", k.Password),
 			mono("MQTT client", k.Client), field("Topic", true), field("FullTopic", true), mono("Group topic", strings.Join(k.GroupTopics, ", ")))},
 		{ID: "network", Name: "Network", Rows: slices.Concat(field("Hostname", true), address, mono("Gateway", k.Gateway), mono("Subnet mask", k.Subnet), mono("DNS servers", strings.Join(k.DNS, ", ")),
 			mono("Last reported address", last), text("Wi-Fi network", strings.Join(k.SSIDs, ", ")), field("TelePeriod", true))},

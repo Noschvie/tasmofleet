@@ -2453,7 +2453,8 @@ with one notification. The skip is the snapshot failure event `snapshot.failed` 
   read until the next read of the device.
 - **Last known settings** (#1201, #1614): the Settings tab of a device that is offline with no path left, or that runs safeboot or
   minimal firmware, shows its last known settings read-only, in the cards and words of the form, and asks the device nothing. They come from
-  the newest decoded backup (one an older decoder made is passed over, as for the policy); without one, from the last read of
+  the newest decoded backup that can be read (one an older decoder made is passed over, as for the policy); values of a settings read that
+  is newer replace its own, and a broker the device reported that differs has its own row. Without a backup they come from the last read of
   this run and what the device reported about itself, and the page says that this is only a part. The line above names the backup, its time
   and its age. Beside the form's fields it shows the MQTT client, whether MQTT is encrypted, the group topics, the Wi-Fi networks and a fixed
   address; a password is only "Set" or "Not set". A device an operation holds, or one that never answered, keeps its disabled tab.

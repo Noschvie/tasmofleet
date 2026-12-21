@@ -4,7 +4,7 @@ import "github.com/hellwand/tasmofleet/internal/web/ui"
 
 // lastKnownBody is the Settings tab of a device that cannot be asked now (#1201, #1614).
 templ lastKnownBody(k lastKnown, base string) {
-	if k.At.IsZero() {
+	if len(k.Cards) == 0 {
 		<section class="devform devform-msg" id="last-known" aria-labelledby="lk-h">
 			<h2 id="lk-h">No settings are known.</h2>
 			<p>{ k.Why } There is no backup with readable settings, and nothing was read from the device since TasmoFleet started.</p>
@@ -19,8 +19,13 @@ templ lastKnownBody(k lastKnown, base string) {
 					<b>Last known settings</b>
 					if k.FromBackup {
 						{ " from the " }<a href={ templ.SafeURL(base + k.Backups) }>backup</a>{ " of " }<time title={ stamp(k.At) } { ui.StampAttrs(k.At, ui.StampDateTime)... }>{ stamp(k.At) }</time>{ k.Took + ", " + k.Words + "." }
+						if k.Newer != "" {
+							{ " Values read from the device after it, " + k.Newer + ", are shown instead." }
+						}
+					} else if k.At.IsZero() {
+						. When they were read is not known. There is no backup with readable settings, so this is only a part of them.
 					} else {
-						{ ", read " }<time title={ stamp(k.At) } { ui.StampAttrs(k.At, ui.StampTitle)... }>{ k.Words }</time>. There is no backup with readable settings, so this is only a part of them.
+						{ ", read " }<time title={ stamp(k.At) } { ui.StampAttrs(k.At, ui.StampTitle)... }>{ k.Words }</time> or earlier. There is no backup with readable settings, so this is only a part of them.
 					}
 				</span>
 				<span>{ k.Why }</span>

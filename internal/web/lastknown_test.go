@@ -45,7 +45,7 @@ func TestAnOfflineDeviceShowsTheSettingsOfItsNewestBackup(t *testing.T) {
 		t.Fatal(err)
 	}
 	doc := strings.NewReplacer(`"mqtt_grptopic": ""`, `"mqtt_grptopic": "tasmotas"`, `"mqtt_client": ""`, `"mqtt_client": "DVES_%06X"`).Replace(string(raw))
-	e, fs := knownEnv(t, doc, &settings.Snapshot{Values: map[string]string{"MqttHost": "memory.example"}, At: time.Now()})
+	e, fs := knownEnv(t, doc, &settings.Snapshot{Values: map[string]string{"MqttHost": "memory.example"}, At: time.Now().Add(-40 * time.Hour)})
 	if tag, link := tabOf(t, func() string { _, p := e.do(t, "GET", "/devices/1", "admin", nil); return p }(), "Settings"); !link {
 		t.Errorf("the Settings tab of an offline device is closed: %s", tag)
 	}
@@ -56,7 +56,7 @@ func TestAnOfflineDeviceShowsTheSettingsOfItsNewestBackup(t *testing.T) {
 	}
 	for _, w := range []string{
 		"The device is offline; its settings can be changed when it is back.", "(Scheduled)", "MQTT broker mqtt.example.invalid", "MQTT port 1883", "MQTT user synthetic-user", "MQTT password Set",
-		"MQTT client DVES_%06X", "MQTT topic synthetic_plug", "Group topic tasmotas", "Encrypted (TLS) Off", "Hostname synthetic-plug", "IP address From the network (DHCP)", "Wi-Fi network synthetic-wifi",
+		"MQTT client DVES_%06X", "MQTT topic synthetic_plug", "MQTT topic pattern %prefix%/%topic%/", "Home Assistant discovery Announced", "Group topic tasmotas", "Encrypted (TLS) Off", "Hostname synthetic-plug", "IP address From the network (DHCP)", "Wi-Fi network synthetic-wifi",
 		"Friendly name Synthetic Plug", "Telemetry interval (seconds) 300", "Relay state after power loss 3 (last state, saved)",
 	} {
 		if !strings.Contains(text, w) {
@@ -100,15 +100,42 @@ func TestAnOfflineDeviceWithoutABackup(t *testing.T) {
 	at := time.Now().Add(-3 * time.Hour)
 	e, _ := knownEnv(t, "", &settings.Snapshot{Values: map[string]string{"MqttHost": "memory.example", "MqttPort": "1883"}, At: at})
 	_, body := knownPage(t, e)
-	if text := visibleText(body); !strings.Contains(text, "MQTT broker memory.example") || !strings.Contains(text, "There is no backup with readable settings, so this is only a part of them.") || !strings.Contains(text, "3h ago") {
+	if text := visibleText(body); !strings.Contains(text, "MQTT broker memory.example") || !strings.Contains(text, "There is no backup with readable settings, so this is only a part of them.") || !strings.Contains(text, "3h ago or earlier") {
 		t.Errorf("the values of the last read are not shown with their age:\n%s", text)
 	}
 	e, _ = knownEnv(t, "", nil)
 	if _, body := knownPage(t, e); !strings.Contains(visibleText(body), "No settings are known.") {
 		t.Errorf("nothing is known, and the page does not say so:\n%s", visibleText(body))
 	}
-	e, _ = knownEnv(t, "not json", &settings.Snapshot{Values: map[string]string{"MqttHost": "memory.example"}, At: at})
-	if _, body := knownPage(t, e); !strings.Contains(body, "memory.example") {
-		t.Error("an unreadable backup hides what is known from the last read")
+	e, _ = knownEnv(t, "not json", nil)
+	if _, body := knownPage(t, e); !strings.Contains(body, "older.example") {
+		t.Error("one unreadable backup hides the readable one before it")
+	}
+	// the broker TasmoFleet stored has no time of its own: it is shown, without an age
+	e, _ = knownEnv(t, "", nil)
+	d := e.inv.devs[1]
+	d.MQTTHost, d.MQTTPort, d.Net = "stored.example", 1883, model.NetFacts{}
+	e.inv.devs[1] = d
+	if _, body := knownPage(t, e); !strings.Contains(visibleText(body), "MQTT broker stored.example") || !strings.Contains(visibleText(body), "When they were read is not known.") {
+		t.Errorf("the stored broker is missing:\n%s", visibleText(body))
+	}
+}
+
+// Why: the wrong broker is what this page is opened for. A backup from before the change must not hide the broker that
+// was read, or reported by the device, since.
+func TestWhatIsNewerThanTheBackupShows(t *testing.T) {
+	const doc = `{"mqtt_host":"before.example","mqtt_port":1883,"mqtt_topic":"plug"}`
+	e, _ := knownEnv(t, doc, &settings.Snapshot{Values: map[string]string{"MqttHost": "after.example"}, At: time.Now().Add(-2 * time.Hour)})
+	_, body := knownPage(t, e)
+	text := visibleText(body)
+	if !strings.Contains(text, "MQTT broker after.example") || strings.Contains(text, "before.example") || !strings.Contains(text, "MQTT topic plug") || !strings.Contains(text, "Values read from the device after it, 2h ago, are shown instead.") {
+		t.Errorf("a newer read does not replace the backup's value:\n%s", text)
+	}
+	e, _ = knownEnv(t, doc, nil)
+	d := e.inv.devs[1]
+	d.MQTTHost, d.MQTTPort = "reported.example", 1883
+	e.inv.devs[1] = d
+	if _, body = knownPage(t, e); !strings.Contains(visibleText(body), "MQTT broker before.example") || !strings.Contains(visibleText(body), "Last reported broker reported.example:1883") {
+		t.Errorf("the broker the device reported is not shown beside the backup's:\n%s", visibleText(body))
 	}
 }
