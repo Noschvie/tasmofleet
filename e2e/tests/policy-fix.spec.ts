@@ -39,9 +39,13 @@ test("make compliant without JavaScript: the plan is a page", async ({ browser }
   const ctx = await browser.newContext({ javaScriptEnabled: false, extraHTTPHeaders: admin });
   const page = await ctx.newPage();
   await page.goto(app.url + "/policy");
-  await page.getByRole("button", { name: "Run now" }).click(); // a form: the values are read live
-  await page.goto(app.url + "/policy/deviations");
-  await page.getByRole("button", { name: /^Make compliant…/ }).click();
+  await page.getByRole("button", { name: "Run now" }).click(); // a form: the values are read live, in the background (#1715)
+  const make = page.getByRole("button", { name: /^Make compliant…/ });
+  await expect(async () => {
+    await page.goto(app.url + "/policy/deviations"); // no script: the person loads the page again
+    await expect(make).toBeVisible({ timeout: 1000 });
+  }).toPass({ timeout: 45_000 });
+  await make.click();
   await expect(page.getByRole("heading", { level: 1 })).toHaveText(/^Make \d+ devices? compliant$/);
   await expect(page.getByText(/^TasmoFleet changes these settings on \d+ devices? now\./)).toBeVisible();
   await expect(page.locator(".pol-fix-cmd .mono").first()).toHaveText(/^PowerOnState 2$/);

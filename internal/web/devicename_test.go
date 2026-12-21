@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"reflect"
 	"regexp"
 	"strings"
 	"testing"
@@ -217,23 +218,43 @@ func TestOperatorsCannotAnswerTheNameOffer(t *testing.T) {
 	}
 }
 
-// Why (#125 review): "Use device name" must not undo an edit made between reading the page and the
-// click. It writes only if the stored device is still the one it read (UpdateIf); otherwise nothing
-// changes and the card shows what is stored now.
-func TestAdoptDoesNotOverwriteAConcurrentEdit(t *testing.T) {
-	e := nameSetup(t)
-	e.inv.beforeUpdateIf = func() {
-		d := e.inv.devs[1]
-		d.Notes = "edited meanwhile"
-		e.inv.devs[1] = d
-	}
-	_, body := e.do(t, "POST", "/devices/1/name/adopt", "admin", nameForm("Modbus Lüftung Test"), "HX-Request", "true")
-	d := e.inv.devs[1]
-	if d.Name != "Fan" || d.Notes != "edited meanwhile" {
-		t.Fatalf("the concurrent edit was lost or the name written: %+v", d)
-	}
-	if !strings.Contains(body, `role="alert"`) || !strings.Contains(body, "changed meanwhile") {
-		t.Fatalf("no conflict message:\n%s", body)
+// Why (#125 review, #1766): "Use device name" must not undo an edit made between reading the device and the write. A
+// write that left both names alone (mostly TasmoFleet's own background reading, saved in the same moment) is kept and
+// the answer goes on top of it; a name changed meanwhile is another question, so nothing is written and the card says so.
+func TestAdoptAndAConcurrentWrite(t *testing.T) {
+	for _, tc := range []struct {
+		name     string
+		change   func(*model.Device)
+		wantName string
+		refused  bool
+	}{
+		{"a background reading", func(d *model.Device) { d.Identity.Version = "16.2.0" }, "Modbus Lüftung Test", false},
+		{"another field edited", func(d *model.Device) { d.Notes = "edited meanwhile" }, "Modbus Lüftung Test", false},
+		{"renamed by hand", func(d *model.Device) { d.Name = "Cellar" }, "Cellar", true},
+		{"renamed on the device", func(d *model.Device) { d.DeviceName = "Other" }, "Fan", true},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e := nameSetup(t)
+			once := false
+			var want model.Device
+			e.inv.beforeUpdateIf = func() {
+				if once {
+					return
+				}
+				once = true
+				d := e.inv.devs[1]
+				tc.change(&d)
+				e.inv.devs[1], want = d, d
+			}
+			_, body := e.do(t, "POST", "/devices/1/name/adopt", "admin", nameForm("Modbus Lüftung Test"), "HX-Request", "true")
+			want.Name = tc.wantName
+			if got := e.inv.devs[1]; !reflect.DeepEqual(got, want) {
+				t.Errorf("stored %+v, want %+v", got, want)
+			}
+			if got := strings.Contains(body, "changed meanwhile"); got != tc.refused {
+				t.Errorf("refused: %v, want %v\n%s", got, tc.refused, body)
+			}
+		})
 	}
 }
 

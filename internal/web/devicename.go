@@ -99,12 +99,24 @@ func (h *handler) deviceNameAdopt(w http.ResponseWriter, r *http.Request) {
 			h.log.ErrorContext(r.Context(), "adopt device name: the inventory has no compare-and-set update")
 			return "The name could not be changed. The server log has the details."
 		}
-		next := d
-		next.Name = seen
-		// Written only if the device is still the one the page showed: an edit made meanwhile is not lost. The answer is
+		adopt := func(ctx context.Context) error {
+			next := d
+			next.Name = seen
+			return cas.UpdateIf(ctx, actor(r), d, next)
+		}
+		// Written only if the device is still the one that was read: an edit made meanwhile is not lost. The answer is
 		// stored whether or not the browser still waits for the card (#1516).
 		ctx := context.WithoutCancel(r.Context())
-		switch err := cas.UpdateIf(ctx, actor(r), d, next); {
+		err := adopt(ctx)
+		if errors.Is(err, inventory.ErrConflict) {
+			// Mostly TasmoFleet's own background reading, saved in the same moment (#1766): with both names as the page
+			// showed them the answer still holds, so it goes on top of the new record, once.
+			if cur, gerr := h.d.Inventory.Get(ctx, d.ID); gerr == nil && cur.Name == d.Name && cur.DeviceName == seen {
+				d = cur
+				err = adopt(ctx)
+			}
+		}
+		switch {
 		case errors.Is(err, inventory.ErrConflict):
 			return "The device changed meanwhile. Check it below."
 		case err != nil:
