@@ -143,6 +143,7 @@ test("new: the branch name follows the naming scheme of docs/dev/pull-requests.m
     "ci-1291-devcontainer",
     "test-focus-and-live",
     "chore-tidy-go-sum",
+    "refactor-1500-split-store",
     "train-0660",
     "release-0660",
   ]) {
