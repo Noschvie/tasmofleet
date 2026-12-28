@@ -4,6 +4,12 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.66.1 "Macquarie" (2026-12-28)
+
+### Added
+
+- **TasmoFleet can be installed in Home Assistant from the app repository github.com/hellwand/ha-apps (experimental).** The Home Assistant app is published: add `https://github.com/hellwand/ha-apps` in the app store of Home Assistant. Every release updates it. It is experimental and needs Supervisor 2026.10.4 or later (#444)
+
 ## 0.66.0 "Macquarie" (2026-12-21)
 
 ### Changed
