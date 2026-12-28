@@ -5,16 +5,19 @@
 # meant for PRs from outside contributors (our own PRs get the Opus review of the build workflow and no automatic run
 # here). A newer request cancels the running review of the same PR.
 #
-# The workflow runs with this repository's secrets, so nothing from the PR is ever executed: the base branch
-# is checked out at the workspace root (the rules Claude reviews against come from there) and the PR head into
+# The workflow runs with a write token and can sign in to the Claude API, so nothing from the PR is ever executed: the
+# base branch is checked out at the workspace root (the rules Claude reviews against come from there) and the PR head into
 # pr-head/ as plain files. The PR text is untrusted, so Claude gets no shell: a step writes the diff, the log and the
 # existing comments into review-context/, Claude has only Read, Grep, Glob, subagents and the inline-comment tool
 # (permission mode dontAsk, no auto mode), its file tools are confined to the workspace and kept out of .git (the
 # action puts its token into .git/config) and of /proc and the runner's directories. That the tokens are out of
-# reach is the control; the tokens stay in Claude Code's own environment (the CLI needs the OAuth token, the action
-# sets GITHUB_TOKEN/GH_TOKEN there itself). Claude returns the summary as structured output and the workflow posts it.
+# reach is the control; the GitHub token stays in Claude Code's own environment (the action sets GITHUB_TOKEN/GH_TOKEN
+# there itself) and the Claude API token in the runner's temp directory. Claude returns the summary as structured output
+# and the workflow posts it.
 # No transcript is uploaded: artifacts of a public repository are public, and a transcript holds everything Claude read.
-# Secret: CLAUDE_CODE_OAUTH_TOKEN (`claude setup-token` of the maintainer's subscription).
+# No secret: the job exchanges GitHub's identity token for a short-lived Claude API token (workload identity
+# federation). The rule in the Claude Console accepts only issue_comment runs on main of this repository; its ids are
+# the repository variables ANTHROPIC_FEDERATION_RULE_ID, _ORGANIZATION_ID, _SERVICE_ACCOUNT_ID and _WORKSPACE_ID.
 name: claude-review
 
 on:
@@ -38,6 +41,7 @@ jobs:
       contents: read
       pull-requests: write
       issues: write
+      id-token: write # Claude API sign-in (workload identity federation)
     env:
       GH_TOKEN: ${{ github.token }}
       PR: ${{ github.event.issue.number }}
@@ -101,13 +105,16 @@ jobs:
           CLAUDE_CODE_DISABLE_BACKGROUND_TASKS: "1"
           CLAUDE_CODE_EFFORT_LEVEL: high
         with:
-          claude_code_oauth_token: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
+          anthropic_federation_rule_id: ${{ vars.ANTHROPIC_FEDERATION_RULE_ID }}
+          anthropic_organization_id: ${{ vars.ANTHROPIC_ORGANIZATION_ID }}
+          anthropic_service_account_id: ${{ vars.ANTHROPIC_SERVICE_ACCOUNT_ID }}
+          anthropic_workspace_id: ${{ vars.ANTHROPIC_WORKSPACE_ID }}
           github_token: ${{ github.token }}
           # Written to ~/.claude/settings.json. The file tools refuse paths outside the workspace; the deny rules
           # also catch a path that resolves into these places: the action writes its GitHub token into .git/config
           # (remote URL), /proc holds the environment of Claude Code and its MCP servers, the runner's directories
-          # hold the prompt, the action and the runner's own files. dontAsk denies every tool not allowed below,
-          # and with auto mode and bypassPermissions disabled no subagent definition can switch to either.
+          # hold the prompt, the Claude API token, the action and the runner's own files. dontAsk denies every tool not
+          # allowed below, and with auto mode and bypassPermissions disabled no subagent definition can switch to either.
           settings: |
             {
               "permissions": {
@@ -225,7 +232,6 @@ jobs:
         env:
           OUTPUT: ${{ steps.claude.outputs.structured_output }}
           COMMENT: ${{ steps.start.outputs.comment }}
-          CLAUDE_TOKEN: ${{ secrets.CLAUDE_CODE_OAUTH_TOKEN }}
         run: |
           set -euo pipefail
           body=$(jq -r '.summary // empty' <<<"${OUTPUT:-null}")
@@ -233,13 +239,12 @@ jobs:
             echo "::error::Claude returned no summary"
             exit 1
           fi
-          for secret in "$CLAUDE_TOKEN" "$GH_TOKEN"; do
-            if [[ -n $secret && $body == *"$secret"* ]]; then
-              echo "::error::The summary contains a token; not posted"
-              exit 1
-            fi
-          done
-          if grep -qE 'sk-ant-|gh[pousr]_[A-Za-z0-9]{20}|github_pat_' <<<"$body"; then
+          if [[ $body == *"$GH_TOKEN"* ]]; then
+            echo "::error::The summary contains a token; not posted"
+            exit 1
+          fi
+          # sk-ant-: the Claude API token; eyJ...: GitHub's identity token (a JWT).
+          if grep -qE 'sk-ant-|gh[pousr]_[A-Za-z0-9]{20}|github_pat_|eyJ[A-Za-z0-9_-]{20,}\.' <<<"$body"; then
             echo "::error::The summary contains something shaped like a token; not posted"
             exit 1
           fi
