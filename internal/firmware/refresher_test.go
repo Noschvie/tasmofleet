@@ -202,10 +202,17 @@ func TestRunRefresherCallsOnRefreshedOnlyAfterSuccess(t *testing.T) {
 	stop := runRefresher(t, r, RefreshOptions{Clock: clk, Interval: time.Hour, Logger: quietLog(), OnRefreshed: func(context.Context) { hooks <- struct{}{} }})
 	defer stop()
 	<-r.called
-	clk.nextWait(t) // backoff after the failure
+	// Look for a hook while the backoff after the failure is announced and not yet ended: once it
+	// ends, the next refresh succeeds and its hook may run before the test goroutine does (#1794).
+	select {
+	case <-clk.waits:
+	case <-time.After(5 * time.Second):
+		t.Fatal("refresher did not wait")
+	}
 	if len(hooks) != 0 {
 		t.Fatal("OnRefreshed ran after a failed refresh")
 	}
+	clk.fire <- clk.Now()
 	<-r.called
 	select {
 	case <-hooks:
