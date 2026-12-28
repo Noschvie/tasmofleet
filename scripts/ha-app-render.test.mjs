@@ -41,11 +41,11 @@ test("the published copy carries the release version, the profile and the change
 test("an older release does not replace a newer one", () => {
   const config = join(dir, "tasmofleet", "config.yaml");
   const at = (v) => writeFileSync(config, read("tasmofleet/config.yaml").replace(/^version: .*$/m, `version: "${v}"`));
-  at("0.100.0");
+  at("999.0.0");
   const r = render(released);
   assert.notEqual(r.status, 0);
-  assert.match(r.stderr, /already has 0\.100\.0/);
-  assert.match(read("tasmofleet/config.yaml"), /^version: "0\.100\.0"$/m);
+  assert.match(r.stderr, /already has 999\.0\.0/);
+  assert.match(read("tasmofleet/config.yaml"), /^version: "999\.0\.0"$/m);
   at("0.9.0");
   assert.equal(render(released).status, 0, "0.9.0 is older than " + released);
   assert.equal(render(released).status, 0, "the same version again");

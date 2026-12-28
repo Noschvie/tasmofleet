@@ -3363,7 +3363,7 @@ component, device, job, batch, request_id, remote, user`. No secrets (redactor),
 - **Home Assistant app image** (#442): Dockerfile target `ha` is the same image as root with the
   `io.hass.type`, `io.hass.version` and `io.hass.arch` labels (the Supervisor's `/data` belongs to root, which
   the non-root user cannot write). `docker build` without `--target` still produces the standard image.
-  `pr.yml` (when image files change) and `main.yml` build it and run `tools/ha-app-smoke.sh`; the release does not. It is not published yet (#444).
+  `pr.yml` (when image files change) and `main.yml` build it and run `tools/ha-app-smoke.sh`; the release does the same before it publishes it (#444).
 - **Registry**: `ghcr.io/hellwand/tasmofleet` and, when the repository's Docker Hub secrets are set,
   `docker.io/nofuturekid/tasmofleet` (overview text `deploy/dockerhub/README.md`), with the same tags
   `<version>` (X.Y.Z) and `latest`. Built and published by GitHub Actions.
