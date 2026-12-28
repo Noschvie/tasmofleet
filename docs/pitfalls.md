@@ -110,7 +110,7 @@ means nothing stops you: you have to know it. The full working rules are in
   deal did not know that every shard pays a fixed setup (test build and coverage run, 6 to 37 s, 22 s on average) for
   each package it touches, so the estimate was about 4 minutes low, and the total work (about 127 min) no longer fitted
   five shards under 20 min.
-- **Rule:** the weekly mutation run has 8 shards (`MUTATION_CI_SHARDS` in the Makefile; `make shards-check` fails
+- **Rule:** the weekly mutation run has 12 shards (8 until 2026-12-28, #1754: three shards timed out again; `MUTATION_CI_SHARDS` in the Makefile; `make shards-check` fails
   when the matrix or the gate count of `_mutation.yml` differs). The job timeout is not raised: it only moves
   the cliff. After the test time of a MUTATION package grows, set the `cost` lines from the last weekly run
   (measured over estimated seconds per package) and compare each shard's duration with `make mutation-plan`;

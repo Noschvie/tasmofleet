@@ -150,7 +150,8 @@ test("regenerating the weights keeps the per-file cost overrides, the cost and s
     writeFileSync(join(dir, "bin", "go"), "#!/bin/sh\necho 'a.go b.go '\n", { mode: 0o755 });
     writeFileSync(
       join(dir, "gremlins"),
-      "echo '   RUNNABLE CONDITIONALS_BOUNDARY at a.go:3:5'\necho '   RUNNABLE ARITHMETIC_BASE at b.go:4:2'\necho '   RUNNABLE ARITHMETIC_BASE at b.go:9:2'\n",
+      // gremlins 0.10 appends the mutant's id after the position, the older releases did not.
+      "echo '   RUNNABLE CONDITIONALS_BOUNDARY at a.go:3:5 [internal/p/a.go:F:CONDITIONALS_BOUNDARY#1]'\necho '   RUNNABLE ARITHMETIC_BASE at b.go:4:2'\necho '   RUNNABLE ARITHMETIC_BASE at b.go:9:2 [internal/p/b.go:G:ARITHMETIC_BASE#1]'\n",
     );
     const r = spawnSync("sh", [join(root, "tools", "mutation-weights.sh"), "./internal/p"], {
       cwd: dir,

@@ -351,7 +351,7 @@ test("a sharded run records every unkilled mutant, and the report shows them wit
 });
 
 test("a shard whose files hold no mutant passes with zero counts, so a doc.go-only shard does not fail the weekly run", () => {
-  // The weekly run deals the files of a package out to 8 shards; a shard may get a file without a mutable
+  // The weekly run deals the files of a package out to 12 shards; a shard may get a file without a mutable
   // line (doc.go). gremlins 0.7 printed "No results to report" for it, 0.8 prints "No mutants in scope"
   // and no "Killed:" line: read as an unparsable summary, that shard would fail the whole run.
   const m = newModule();

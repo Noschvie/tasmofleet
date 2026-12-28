@@ -25,7 +25,7 @@ awk '$1 !~ /^#/ && $1 != "cost" && $1 != "setup" && NF == 4 { print $1, $2, $4 }
 		rel=${p#./}
 		files=$(go list -f '{{range .GoFiles}}{{.}} {{end}}' "$p")
 		# shellcheck disable=SC2086
-		$tool gremlins unleash --dry-run "$p" 2>&1 | awk -v rel="$rel" -v files="$files" '/^ *RUNNABLE / { split($NF, a, ":"); n[a[1]]++ } END { m = split(files, fl, " "); for (i = 1; i <= m; i++) if (!(fl[i] in n)) n[fl[i]] = 0; for (f in n) print rel, f, n[f] }' | sort |
+		$tool gremlins unleash --dry-run "$p" 2>&1 | awk -v rel="$rel" -v files="$files" '/^ *RUNNABLE / { for (i = 2; i < NF; i++) if ($i == "at") { split($(i + 1), a, ":"); n[a[1]]++; break } } END { m = split(files, fl, " "); for (i = 1; i <= m; i++) if (!(fl[i] in n)) n[fl[i]] = 0; for (f in n) print rel, f, n[f] }' | sort |
 			awk 'NR == FNR { o[$1 " " $2] = $3; next } { k = $1 " " $2; print (k in o) ? $0 " " o[k] : $0 }' "$over" -
 	done
 } >"$out.new"

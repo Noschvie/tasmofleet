@@ -1,4 +1,4 @@
-# Mutation testing in eight shards (reusable; never triggered on its own).
+# Mutation testing in twelve shards (reusable; never triggered on its own).
 # One ota run alone takes 11 minutes on one runner, so each shard mutates its
 # share of the files of all packages, dealt out by estimated cost
 # (tools/mutation-shard.sh), and uploads the counts; mutation-gate adds them up
@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        shard: ["1/8", "2/8", "3/8", "4/8", "5/8", "6/8", "7/8", "8/8"] # make shards-check fails when this differs from MUTATION_CI_SHARDS (Makefile)
+        shard: ["1/12", "2/12", "3/12", "4/12", "5/12", "6/12", "7/12", "8/12", "9/12", "10/12", "11/12", "12/12"] # make shards-check fails when this differs from MUTATION_CI_SHARDS (Makefile)
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Mutants build into a throwaway GOCACHE that tools/mutation-gate.sh removes (#546), so the cache
@@ -56,7 +56,7 @@ jobs:
         with:
           pattern: mutation-counts-*
           path: ${{ runner.temp }}/counts
-      - run: make mutation-sum MUTATION_SHARDS=8 MUTATION_COUNTS="$RUNNER_TEMP/counts"
+      - run: make mutation-sum MUTATION_SHARDS=12 MUTATION_COUNTS="$RUNNER_TEMP/counts"
       # The gate's report (written by make mutation-sum next to the counts). Kept when the gate failed, too;
       # nothing to upload when the gate wrote none.
       - if: always()
