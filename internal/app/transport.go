@@ -27,7 +27,7 @@ func (a *runtime) setupTransport() {
 		BrokerSame:        a.svc.Broker.Same,
 		FullTopic:         func() string { return a.svc.Sys.Snapshot().MQTTFullTopic },
 		FirmwareBaseURL:   func() string { return a.svc.Sys.Snapshot().FWBaseURL },
-		BrokerPassword:    func() string { return a.svc.Sys.Snapshot().MQTTPassword }, // live: a change on the settings page counts at once
+		BrokerPassword:    a.svc.Sys.DevicePassword, // live: a change on the settings page counts at once
 		CommandPrefix:     func() string { return mqttPrefixes[0] },
 		Now:               time.Now,
 	}

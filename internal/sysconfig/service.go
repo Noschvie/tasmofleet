@@ -91,7 +91,10 @@ type Options struct {
 	// TestSSO runs OIDC discovery against an issuer ("test SSO" button) and returns
 	// a short result; its errors must be safe to show. nil disables the button.
 	TestSSO func(ctx context.Context, issuer string) (string, error)
-	Now     func() time.Time
+	// HABroker asks Home Assistant for the broker it offers its apps (#1625); ErrNoHABroker when there is none. nil
+	// outside a Home Assistant app: MQTT_SOURCE=homeassistant is refused there, and a stored one leaves MQTT off.
+	HABroker func(ctx context.Context) (MQTTParams, error)
+	Now      func() time.Time
 	// SkipLegacyImport leaves the environment import (and its marker) alone.
 	// Only the server imports; CLI commands run with whatever environment the
 	// shell has and must not consume the one-time import.
@@ -116,6 +119,8 @@ type Service struct {
 
 	notifyMu sync.Mutex // serialises Apply including the subscriber calls, so events arrive in commit order
 	testMu   sync.Mutex // single flight for the connection test
+	askMu    sync.Mutex // one question to Home Assistant at a time, so an older answer never replaces a newer one
+	askHA    func(context.Context) (MQTTParams, error)
 	lastTest time.Time
 
 	mu      sync.Mutex
@@ -134,6 +139,8 @@ type Service struct {
 	legacyPolicy string
 	subs         map[int]func(Event)
 	nextSub      int
+	ha           MQTTParams // the broker of Home Assistant as last answered, in memory only
+	haErr        error      // why the latest question had no answer
 }
 
 // New loads the stored settings and applies them on top of Base.
@@ -175,7 +182,7 @@ func New(ctx context.Context, o Options) (*Service, error) {
 		o.Now = time.Now
 	}
 	cur.Legacy = nil // consumed; never keep secrets around
-	svc := &Service{ssoTest: o.TestSSO, legacyPolicy: legacyPolicy, mismatch: map[string]string{}, test: o.TestMQTT, now: o.Now, base: o.Base, store: o.Store, audit: o.Audit, log: o.Log, cur: cur, stored: rows, skipped: skipped, unreadable: unreadable, subs: map[int]func(Event){}}
+	svc := &Service{askHA: o.HABroker, ssoTest: o.TestSSO, legacyPolicy: legacyPolicy, mismatch: map[string]string{}, test: o.TestMQTT, now: o.Now, base: o.Base, store: o.Store, audit: o.Audit, log: o.Log, cur: cur, stored: rows, skipped: skipped, unreadable: unreadable, subs: map[int]func(Event){}}
 	svc.cur = cur
 	svc.cur = svc.bindSecrets(svc.cur)
 	for k, bound := range svc.mismatch {
@@ -190,6 +197,11 @@ func New(ctx context.Context, o Options) (*Service, error) {
 		now := secretTargets[k](svc.cur)
 		skipped[k] = fmt.Errorf("the stored secret was entered for %s, the target is now %s; enter it again", orNone(targetText(bound)), orNone(targetText(now)))
 		o.Log.Warn("stored secret not used: its target changed", "component", "sysconfig", "key", k, "bound_to", targetText(bound), "now", targetText(now))
+	}
+	if svc.cur.MQTTSource == config.MQTTSourceHomeAssistant {
+		if err := svc.RefreshHABroker(ctx); err != nil {
+			o.Log.Warn("no broker from Home Assistant yet; MQTT starts when there is one", "component", "sysconfig", "err", err)
+		}
 	}
 	svc.start = svc.effective(svc.cur)
 	return svc, nil
@@ -333,6 +345,9 @@ func caDigest(v string) string {
 func (s *Service) effective(c config.Config) config.Config {
 	if s.unreadable["MQTT_PASSWORD"] {
 		c.MQTTURL = ""
+	}
+	if c.MQTTSource == config.MQTTSourceHomeAssistant {
+		c.MQTTURL, c.MQTTUser, c.MQTTPassword, c.MQTTCA = s.ha.URL, s.ha.User, s.ha.Password, ""
 	}
 	if s.unreadable["OIDC_CLIENT_SECRET"] {
 		c.AuthMode = "local"
@@ -516,21 +531,16 @@ type Result struct {
 // start, the step-up. Then the values are stored, the snapshot is swapped,
 // the change is audited and the subscribers are told.
 func (s *Service) Apply(ctx context.Context, req Request) (Result, error) {
+	if req.Values["MQTT_SOURCE"] == config.MQTTSourceHomeAssistant {
+		// Asked before the save, so the change connects at once. Without an answer the choice is still saved:
+		// the broker app may be installed or started later, and the regular question finds it.
+		_ = s.RefreshHABroker(ctx) // HABroker says why there is none
+	}
 	s.notifyMu.Lock() // events leave in commit order, one save at a time
 	defer s.notifyMu.Unlock()
 	s.mu.Lock()
 	res, ev, err := s.apply(ctx, req)
-	subs := make([]func(Event), 0, len(s.subs))
-	if err == nil && ev != nil {
-		ids := make([]int, 0, len(s.subs))
-		for id := range s.subs {
-			ids = append(ids, id)
-		}
-		sort.Ints(ids)
-		for _, id := range ids {
-			subs = append(subs, s.subs[id])
-		}
-	}
+	subs := s.subscribers()
 	s.mu.Unlock()
 	if ev != nil {
 		for _, f := range subs {
@@ -538,6 +548,20 @@ func (s *Service) Apply(ctx context.Context, req Request) (Result, error) {
 		}
 	}
 	return res, err
+}
+
+// subscribers are the callbacks in the order they subscribed. The caller holds mu.
+func (s *Service) subscribers() []func(Event) {
+	ids := make([]int, 0, len(s.subs))
+	for id := range s.subs {
+		ids = append(ids, id)
+	}
+	sort.Ints(ids)
+	subs := make([]func(Event), 0, len(ids))
+	for _, id := range ids {
+		subs = append(subs, s.subs[id])
+	}
+	return subs
 }
 
 func (s *Service) deny(ctx context.Context, req Request, why string, keys []string) {
@@ -636,6 +660,9 @@ func (s *Service) apply(ctx context.Context, req Request) (Result, *Event, error
 	}
 	for k, msg := range uiChecks(cand, changed) {
 		addBad(bad, k, msg)
+	}
+	if s.askHA == nil && cand.MQTTSource == config.MQTTSourceHomeAssistant && slices.Contains(changed, "MQTT_SOURCE") {
+		addBad(bad, "MQTT_SOURCE", "the Home Assistant broker can only be used in the Home Assistant app")
 	}
 	if m, ok := bad["MQTT_CA"]; ok {
 		bad["MQTT_CA"] = "not saved: " + m // the page's own lead; the reasons of config.CABundle do not carry it
@@ -740,7 +767,14 @@ func (s *Service) apply(ctx context.Context, req Request) (Result, *Event, error
 	}
 	d, _ := json.Marshal(withVia(map[string]any{"changes": audited}, req.Via))
 	s.rec(req.Audit).Record(ctx, model.AuditEvent{Actor: req.Actor, Action: req.action(), Target: "settings:system", Detail: string(d), Result: "ok"})
-	return res, &Event{Old: old, New: s.effective(s.cur), Keys: changed}, nil
+	next := s.effective(s.cur)
+	keys = slices.Clone(changed)
+	for _, k := range brokerChanges(old, next) { // a changed MQTT_SOURCE changes the broker in use, not the stored one
+		if !slices.Contains(keys, k) {
+			keys = append(keys, k)
+		}
+	}
+	return res, &Event{Old: old, New: next, Keys: keys}, nil
 }
 
 // stepUpKeys returns the changed keys whose rule asks for a confirmation.
@@ -839,7 +873,10 @@ func (s *Service) TestMQTT(ctx context.Context, req TestRequest) (string, error)
 	if s.test == nil {
 		return "", ErrNoTester
 	}
-	cur := s.Snapshot()
+	if req.Values["MQTT_SOURCE"] == config.MQTTSourceHomeAssistant {
+		return s.testHABroker(ctx, req)
+	}
+	cur := s.typed()
 	cand := cur
 	for _, k := range []string{"MQTT_URL", "MQTT_USER", "MQTT_FULLTOPIC"} {
 		v := req.Values[k]
@@ -871,6 +908,12 @@ func (s *Service) TestMQTT(ctx context.Context, req TestRequest) (string, error)
 	if password == "" && mqttPasswordTarget(cur) != "" && mqttPasswordTarget(cur) == mqttPasswordTarget(cand) {
 		password = cur.MQTTPassword
 	}
+	return s.runMQTTTest(ctx, req, MQTTParams{URL: cand.MQTTURL, User: cand.MQTTUser, Password: password, FullTopic: cand.MQTTFullTopic, CA: cand.MQTTCA}, password != "" && req.Password == "")
+}
+
+// runMQTTTest is the one connection attempt behind TestMQTT, with its pause, its result text and its audit entry.
+// storedPassword says that the password was not typed for this test.
+func (s *Service) runMQTTTest(ctx context.Context, req TestRequest, p MQTTParams, storedPassword bool) (string, error) {
 	if !s.testMu.TryLock() {
 		return "", ErrTooSoon
 	}
@@ -880,7 +923,6 @@ func (s *Service) TestMQTT(ctx context.Context, req TestRequest) (string, error)
 	} else {
 		s.lastTest = now
 	}
-	p := MQTTParams{URL: cand.MQTTURL, User: cand.MQTTUser, Password: password, FullTopic: cand.MQTTFullTopic, CA: cand.MQTTCA}
 	err := s.test(ctx, p)
 	msg, result := "connected to "+brokerTarget(p.URL), "ok" // the target has no user information: brokerTarget keeps scheme, host and port only
 	if p.User != "" {
@@ -896,7 +938,7 @@ func (s *Service) TestMQTT(ctx context.Context, req TestRequest) (string, error)
 		}
 		msg, result = "failed: "+text, "failed"
 	}
-	detail := map[string]any{"url": netaddr.RedactURL(p.URL), "host": brokerTarget(p.URL), "user": p.User, "stored_password": password != "" && req.Password == ""}
+	detail := map[string]any{"url": netaddr.RedactURL(p.URL), "host": brokerTarget(p.URL), "user": p.User, "stored_password": storedPassword}
 	if p.CA != "" {
 		detail["ca"] = caDigest(p.CA) // a hash, never the text
 	}

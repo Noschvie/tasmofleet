@@ -415,6 +415,15 @@ const (
 // UIModes are the valid UI_MODE values, exactly as written (the views compare them exactly, so no other letter case).
 func UIModes() []string { return []string{UIModeSimple, UIModeFull} }
 
+// The values of MQTT_SOURCE (#1625).
+const (
+	MQTTSourceManual        = "manual"
+	MQTTSourceHomeAssistant = "homeassistant"
+)
+
+// MQTTSources are the valid MQTT_SOURCE values.
+func MQTTSources() []string { return []string{MQTTSourceManual, MQTTSourceHomeAssistant} }
+
 // validateOperational checks the settings the web UI may edit. They are
 // validated here, once, so the environment and the UI cannot disagree.
 func (c Config) validateOperational(bad func(key, msg string)) {
@@ -428,6 +437,9 @@ func (c Config) validateOperational(bad func(key, msg string)) {
 	}
 	if !slices.Contains(UIModes(), c.UIMode) {
 		bad("UI_MODE", "must be one of "+strings.Join(UIModes(), ", "))
+	}
+	if !slices.Contains(MQTTSources(), c.MQTTSource) {
+		bad("MQTT_SOURCE", "must be one of "+strings.Join(MQTTSources(), ", "))
 	}
 	if c.MQTTURL != "" {
 		if _, err := ParseBrokerURL(c.MQTTURL); err != nil {

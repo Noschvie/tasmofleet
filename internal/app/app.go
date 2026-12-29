@@ -419,6 +419,7 @@ func (a *runtime) startMQTT(ctx context.Context) error {
 	a.goBG("mqtt-known-index", func() error { return a.runKnownIndex(ctx) })
 	a.connectMQTT(ctx, a.cfg)
 	a.followMQTT(ctx)
+	a.followHABroker(ctx)
 	return nil
 }
 

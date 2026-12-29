@@ -145,7 +145,7 @@ func openServices(cfg config.Config, log *slog.Logger, version string, importLeg
 	// The stored settings (system settings page) apply to every key the
 	// operator did not set; from here on cfg is the effective configuration.
 	sys, err := sysconfig.New(context.Background(), sysconfig.Options{
-		Base: cfg, Store: st, Audit: rec, Log: log, SkipLegacyImport: !importLegacy,
+		Base: cfg, Store: st, Audit: rec, Log: log, SkipLegacyImport: !importLegacy, HABroker: haBroker(cfg),
 		TestSSO: func(ctx context.Context, issuer string) (string, error) {
 			return auth.CheckIssuer(ctx, issuer, brokerAddrAllowed)
 		},
@@ -168,7 +168,7 @@ func openServices(cfg config.Config, log *slog.Logger, version string, importLeg
 	})
 	router := transport.NewRouter(transport.Options{
 		HTTP: tasmota.NewHTTPClient(tasmota.Options{Networks: nets, Logger: log}), Devices: st, Log: log,
-		BrokerPassword: func() string { return sys.Snapshot().MQTTPassword }, // live, like the facts' source
+		BrokerPassword: sys.DevicePassword, // live, like the facts' source
 		Marker:         st,
 	})
 	client := router.HTTPOnly()

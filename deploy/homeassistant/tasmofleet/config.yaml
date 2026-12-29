@@ -36,6 +36,10 @@ panel_admin: true
 ports:
   8080/tcp: null
   80/tcp: 8092
+# The broker of the Mosquitto broker app with a login of its own for apps (#1625): used only when the administrator
+# chooses "Home Assistant" as the MQTT broker, and never stored. "want", not "need": the app runs without a broker.
+services:
+  - mqtt:want
 # HTTP, asked by the Supervisor from its own address: /healthz on the ingress listener answers
 # nobody else, so this proves the handler and the peer check, which a tcp check would not.
 watchdog: "http://[HOST]:[PORT:8099]/healthz"

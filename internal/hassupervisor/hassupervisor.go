@@ -47,33 +47,88 @@ func New(base, token string) *Client {
 	}}
 }
 
-// Version is the Supervisor's version. GET /info needs no permission in the app's config.yaml.
-func (c *Client) Version(ctx context.Context) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+"/info", nil)
+// refusal is an answer of the Supervisor other than 200. Its text names the path and the status only: a body is never
+// repeated, since the one of /services/mqtt holds a password.
+type refusal struct {
+	path, status string
+	code         int
+	message      string // the Supervisor's own words, for the caller's decision, never for a log
+}
+
+func (e *refusal) Error() string { return "supervisor: GET " + e.path + ": " + e.status }
+
+// get reads the data of GET path into data.
+func (c *Client) get(ctx context.Context, path string, data any) error {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, c.base+path, nil)
 	if err != nil {
-		return "", err
+		return err
 	}
 	req.Header.Set("Authorization", "Bearer "+c.token)
 	resp, err := c.http.Do(req)
 	if err != nil {
-		return "", fmt.Errorf("supervisor: %w", err)
+		return fmt.Errorf("supervisor: %w", err)
 	}
 	defer func() { _ = resp.Body.Close() }() // read to the limit below
+	body := json.NewDecoder(io.LimitReader(resp.Body, maxAnswer))
 	if resp.StatusCode != http.StatusOK {
-		return "", fmt.Errorf("supervisor: GET /info: %s", resp.Status)
+		var a struct {
+			Message string `json:"message"`
+		}
+		_ = body.Decode(&a) // an answer without a readable message is still a refusal
+		return &refusal{path: path, status: resp.Status, code: resp.StatusCode, message: a.Message}
 	}
+	a := struct {
+		Data any `json:"data"`
+	}{Data: data}
+	if err := body.Decode(&a); err != nil {
+		return fmt.Errorf("supervisor: GET %s: %w", path, err)
+	}
+	return nil
+}
+
+// Version is the Supervisor's version. GET /info needs no permission in the app's config.yaml.
+func (c *Client) Version(ctx context.Context) (string, error) {
 	var a struct {
-		Data struct {
-			Supervisor string `json:"supervisor"`
-		} `json:"data"`
+		Supervisor string `json:"supervisor"`
 	}
-	if err := json.NewDecoder(io.LimitReader(resp.Body, maxAnswer)).Decode(&a); err != nil {
-		return "", fmt.Errorf("supervisor: GET /info: %w", err)
+	if err := c.get(ctx, "/info", &a); err != nil {
+		return "", err
 	}
-	if a.Data.Supervisor == "" {
+	if a.Supervisor == "" {
 		return "", errors.New("supervisor: GET /info names no version")
 	}
-	return a.Data.Supervisor, nil
+	return a.Supervisor, nil
+}
+
+// MQTT is the broker that a Home Assistant app (the Mosquitto broker app) offers to the other apps, with the login the
+// Supervisor hands out. The password is not the one of any device.
+type MQTT struct {
+	Host     string `json:"host"`
+	Port     int    `json:"port"`
+	SSL      bool   `json:"ssl"`
+	Username string `json:"username"`
+	Password string `json:"password"`
+}
+
+// ErrNoMQTT: no app offers a broker (the Mosquitto broker app is not installed or was never started).
+var ErrNoMQTT = errors.New("supervisor: no app offers an MQTT broker")
+
+// MQTT asks for the broker. It needs "services: [mqtt:want]" in the app's config.yaml. The Supervisor keeps the entry
+// while the broker app is stopped, so an answer does not mean that the broker runs.
+func (c *Client) MQTT(ctx context.Context) (MQTT, error) {
+	var m MQTT
+	err := c.get(ctx, "/services/mqtt", &m)
+	var no *refusal
+	if errors.As(err, &no) && no.code == http.StatusBadRequest && strings.Contains(strings.ToLower(no.message), "not enabled") {
+		return MQTT{}, ErrNoMQTT
+	}
+	if err != nil {
+		return MQTT{}, err
+	}
+	if m.Host == "" || m.Port < 1 || m.Port > 65535 {
+		return MQTT{}, errors.New("supervisor: GET /services/mqtt names no usable broker")
+	}
+	return m, nil
 }
 
 // AtLeast compares two versions of the form year.month.patch; what follows the patch number (".dev0412") does not

@@ -145,6 +145,8 @@ var fields = []Field{
 		Help: "How often each device is read in the background for the policy view (spread out, nothing is changed), e.g. 1h. 0 = never; MQTT updates and the manual check stay."},
 	{Key: "TELEPERIOD", Group: GroupHealth, Label: "Devices report every", Noun: "Device report interval", Apply: Live, Help: "A device counts as offline after twice this time plus a minute without a report."},
 
+	{Key: "MQTT_SOURCE", Group: GroupMQTT, Label: "MQTT broker", Apply: Live, Enum: config.MQTTSources(),
+		Help: "manual: the broker below. homeassistant: the broker Home Assistant offers its apps, only in the Home Assistant app; its login comes from Home Assistant and is not stored."},
 	{Key: "MQTT_URL", Group: GroupMQTT, Label: "Broker URL", Apply: Live,
 		Help: "tcp://host:1883 or ssl://host:8883 (TLS). Empty turns MQTT off; changes apply at once. Put the user name and password in the fields below, not in the URL."},
 	{Key: "MQTT_CA", Group: GroupMQTT, Label: "CA certificate", Apply: Live, Verbatim: true,

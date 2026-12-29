@@ -2,9 +2,11 @@ package hassupervisor
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strings"
 	"sync/atomic"
 	"testing"
 	"time"
@@ -127,5 +129,44 @@ func TestARedirectIsNotFollowed(t *testing.T) {
 	defer away.Close()
 	if v, err := New(away.URL, "tok").Version(t.Context()); err == nil || f.asked.Load() != 0 {
 		t.Errorf("%q, %v, the other server was asked %d times", v, err, f.asked.Load())
+	}
+}
+
+// Why (#1625): "no broker app" must be told apart from "no answer" (the first turns MQTT off, the second keeps the
+// connection), and no error may repeat the answer, which holds the broker's password.
+func TestMQTT(t *testing.T) {
+	t.Parallel()
+	const ok = `{"result":"ok","data":{"host":"core-mosquitto","port":1883,"ssl":false,"protocol":"3.1.1","username":"addons","password":"s3cret","addon":"core_mosquitto"}}`
+	for name, tc := range map[string]struct {
+		status int
+		body   string
+		want   MQTT
+		none   bool
+		fails  bool
+	}{
+		"offered":      {200, ok, MQTT{Host: "core-mosquitto", Port: 1883, Username: "addons", Password: "s3cret"}, false, false},
+		"none":         {400, `{"result":"error","message":"Service not enabled"}`, MQTT{}, true, true},
+		"no access":    {403, `{"result":"error","message":"No access to mqtt service!"}`, MQTT{}, false, true},
+		"other 400":    {400, `{"result":"error","message":"s3cret"}`, MQTT{}, false, true},
+		"restarting":   {502, `bad gateway s3cret`, MQTT{}, false, true},
+		"no host":      {200, `{"result":"ok","data":{"port":1883,"password":"s3cret"}}`, MQTT{}, false, true},
+		"broken":       {200, `{"data":{"host":"h","port":"s3cret"}}`, MQTT{}, false, true},
+		"port too big": {200, `{"data":{"host":"h","port":70000,"password":"s3cret"}}`, MQTT{}, false, true},
+	} {
+		srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/services/mqtt" || r.Header.Get("Authorization") != "Bearer tok" {
+				t.Errorf("%s: asked %s", name, r.URL.Path)
+			}
+			w.WriteHeader(tc.status)
+			_, _ = io.WriteString(w, tc.body) // test response
+		}))
+		got, err := New(srv.URL, "tok").MQTT(t.Context())
+		srv.Close()
+		if got != tc.want || (err != nil) != tc.fails || errors.Is(err, ErrNoMQTT) != tc.none {
+			t.Errorf("%s: %+v %v", name, got.Host, err)
+		}
+		if err != nil && strings.Contains(err.Error(), "s3cret") {
+			t.Errorf("%s: the error repeats the answer: %v", name, err)
+		}
 	}
 }

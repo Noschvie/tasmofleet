@@ -53,7 +53,7 @@ type mqttPasswordLearner struct {
 // startMQTTPasswordLearner wires the learner to the store, the backups, the hub and the switch.
 func (a *runtime) startMQTTPasswordLearner(ctx context.Context) {
 	l := &mqttPasswordLearner{st: a.svc.Store, backups: a.backups, audit: a.svc.Audit, clk: clock.Real{}, log: a.log,
-		broker:  func() string { return a.svc.Sys.Snapshot().MQTTPassword },
+		broker:  a.svc.Sys.DevicePassword,
 		enabled: func() bool { return a.svc.Sys.Snapshot().MQTTPasswordFromBackups }}
 	kick := make(chan struct{}, 1)
 	a.svc.Sys.Subscribe(func(e sysconfig.Event) {
