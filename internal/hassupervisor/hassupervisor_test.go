@@ -170,3 +170,49 @@ func TestMQTT(t *testing.T) {
 		}
 	}
 }
+
+// Why (#1803): the setup turns this answer into the networks TasmoFleet may talk to and the address devices download
+// from. The primary interface has to come first (its address is the one people know), and what is off, unplugged or not
+// IPv4 must not be offered.
+func TestNetworkAndHostPort(t *testing.T) {
+	t.Parallel()
+	var body atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		if body.Load().(string) == "" {
+			w.WriteHeader(http.StatusForbidden)
+			return
+		}
+		_, _ = io.WriteString(w, body.Load().(string)) // test response
+	}))
+	defer srv.Close()
+	c := New(srv.URL, "tok")
+
+	body.Store(`{"data":{"interfaces":[
+		{"enabled":true,"connected":true,"primary":false,"ipv4":{"address":["10.0.5.4/24"]}},
+		{"enabled":false,"connected":true,"primary":false,"ipv4":{"address":["10.0.6.4/24"]}},
+		{"enabled":true,"connected":false,"primary":false,"ipv4":{"address":["10.0.7.4/24"]}},
+		{"enabled":true,"connected":true,"primary":true,"ipv4":{"address":["nonsense","fd00::1/64","192.168.1.10/24"]}},
+		{"enabled":true,"connected":true,"primary":false,"ipv4":null}]}}`)
+	n, err := c.Network(t.Context())
+	if err != nil || n.Host.String() != "192.168.1.10" || len(n.Networks) != 2 || n.Networks[0].String() != "192.168.1.0/24" || n.Networks[1].String() != "10.0.5.0/24" {
+		t.Errorf("%+v %v", n, err)
+	}
+	body.Store(`{"data":{"interfaces":[]}}`)
+	if _, err := c.Network(t.Context()); err == nil {
+		t.Error("no address is no answer")
+	}
+
+	body.Store(`{"data":{"network":{"80/tcp":8092,"8080/tcp":null}}}`)
+	for port, want := range map[string]int{"80/tcp": 8092, "8080/tcp": 0, "99/tcp": 0} {
+		if got, err := c.HostPort(t.Context(), port); err != nil || got != want {
+			t.Errorf("%s: %d %v, want %d", port, got, err, want)
+		}
+	}
+	body.Store("")
+	if _, err := c.Network(t.Context()); err == nil {
+		t.Error("a refused question must be an error")
+	}
+	if _, err := c.HostPort(t.Context(), "80/tcp"); err == nil {
+		t.Error("a refused question must be an error")
+	}
+}
