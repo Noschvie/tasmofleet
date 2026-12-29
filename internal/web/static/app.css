@@ -12085,6 +12085,30 @@ a.bk-namelink:hover {
 .sbody > .bkeep + .ufield-help {
   grid-column: 1 / -1;
 }
+/* the choice of the MQTT broker in the Home Assistant app (#1625): only the panel of the option that is on shows, by the
+   checked radio alone, so the settings and the setup need no script for it. src-manual has no box of its own: its
+   fields stay cells of the card's grid and of the setup's column. src-any is for every broker, not for "No MQTT". */
+.src-manual,
+.src-wrap {
+  display: contents;
+}
+.src-ha {
+  grid-column: 1 / -1;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-8);
+}
+:is(.sbody, .setup-form):has(input[name="v.MQTT_SOURCE"]:checked:not([value="homeassistant"])) .src-ha,
+:is(.sbody, .setup-form):has(input[name="v.MQTT_SOURCE"]:checked:not([value="manual"])) .src-manual,
+:is(.sbody, .setup-form):has(input[name="v.MQTT_SOURCE"]:checked:not([value="off"])) .src-off,
+:is(.sbody, .setup-form):has(input[name="v.MQTT_SOURCE"][value="off"]:checked) .src-any,
+#card-broker .sbody:has(input[name="v.MQTT_SOURCE"][value="off"]:checked) .sys-test {
+  display: none;
+}
+.src-manual > .sopt,
+.src-manual > .bkeep + .ufield-help {
+  grid-column: 1 / -1;
+}
 /* System, MQTT without a broker: the one line in place of the broker ACL notice (#1078) */
 .sys-mqtt-off,
 .sys-also {

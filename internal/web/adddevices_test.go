@@ -823,8 +823,8 @@ func TestDiscoveredSelectionRefusesAnIDWithoutVersion(t *testing.T) {
 	}
 }
 
-// Why: with MQTT discovery off only scans find devices; the tab must say so
-// (and link the setting) instead of waiting for announcements that never come.
+// Why: without a broker only scans find devices (switched off by hand: TestAddDevicesSaysWhetherTheSwitchOrTheBrokerIsMissing);
+// the tab must say so (and link the setting) instead of waiting for announcements that never come.
 func TestDiscoveredSaysWhenMQTTDiscoveryIsOff(t *testing.T) {
 	_, fd := setupDiscovery(t)
 	e := setupWith(t, func(d *Deps) {
@@ -832,7 +832,7 @@ func TestDiscoveredSaysWhenMQTTDiscoveryIsOff(t *testing.T) {
 		d.MQTT = func() string { return "disabled" }
 	})
 	_, body := e.do(t, "GET", "/devices/new", "admin", nil)
-	if !strings.Contains(body, "<b>MQTT discovery is switched off.</b> Only network scans find new devices.") {
+	if !strings.Contains(body, "<b>No MQTT broker is set up.</b> Only network scans find new devices.") {
 		t.Errorf("no discovery-off notice: %s", body)
 	}
 	e2 := setupWith(t, func(d *Deps) {
@@ -1243,7 +1243,7 @@ func TestOneSentenceForIgnoredAndForDiscoveryOff(t *testing.T) {
 		d.MQTT = func() string { return "disabled" }
 	})
 	_, body := off.do(t, "GET", "/devices/new", "admin", nil)
-	if n := strings.Count(body, "MQTT discovery is"); n != 1 {
+	if n := strings.Count(body, "Only network scans find new devices"); n != 1 {
 		t.Errorf("discovery off is said %d times, want once (the banner)", n)
 	}
 	if !strings.Contains(body, "Nothing new yet. Scan your network below.") {

@@ -211,9 +211,13 @@ templ discoveredBody(p discView) {
 	if p.Off {
 		<div class="add-note t-warn" role="status">
 			<span class="add-note-dot" aria-hidden="true"></span>
-			<span class="add-note-text"><b>MQTT discovery is switched off.</b> Only network scans find new devices.</span>
+			if p.NoBroker {
+				<span class="add-note-text"><b>No MQTT broker is set up.</b> Only network scans find new devices.</span>
+			} else {
+				<span class="add-note-text"><b>MQTT discovery is switched off.</b> Only network scans find new devices.</span>
+			}
 			if p.Settings != "" {
-				@ui.Button(ui.Btn{Label: "Open settings", Small: true, Href: p.Settings})
+				@ui.Button(ui.Btn{Label: discSettingsLabel(p.NoBroker), Small: true, Href: p.Settings})
 			}
 		</div>
 	}

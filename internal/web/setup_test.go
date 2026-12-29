@@ -18,9 +18,10 @@ import (
 )
 
 type fakeSetup struct {
-	done bool
-	none bool // the machine has no subnet to suggest
-	svc  *sysconfig.Service
+	done  bool
+	none  bool              // the machine has no subnet to suggest
+	offer *SetupSuggestions // instead of the machine's subnet
+	svc   *sysconfig.Service
 }
 
 func (f *fakeSetup) Done() bool { return f.done }
@@ -28,11 +29,14 @@ func (f *fakeSetup) Finish(context.Context, string) error {
 	f.done = true
 	return nil
 }
-func (f *fakeSetup) Suggestions() []netip.Prefix {
-	if f.none {
-		return nil
+func (f *fakeSetup) Suggest(context.Context) SetupSuggestions {
+	if f.offer != nil {
+		return *f.offer
 	}
-	return []netip.Prefix{netip.MustParsePrefix("192.168.7.0/24")}
+	if f.none {
+		return SetupSuggestions{}
+	}
+	return SetupSuggestions{Networks: []netip.Prefix{netip.MustParsePrefix("192.168.7.0/24")}}
 }
 func (f *fakeSetup) NetworksConfigured() bool { return len(f.svc.Snapshot().DeviceNetworks) > 0 }
 

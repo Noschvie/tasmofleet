@@ -419,10 +419,13 @@ func UIModes() []string { return []string{UIModeSimple, UIModeFull} }
 const (
 	MQTTSourceManual        = "manual"
 	MQTTSourceHomeAssistant = "homeassistant"
+	MQTTSourceOff           = "off" // no MQTT, whatever is typed
 )
 
 // MQTTSources are the valid MQTT_SOURCE values.
-func MQTTSources() []string { return []string{MQTTSourceManual, MQTTSourceHomeAssistant} }
+func MQTTSources() []string {
+	return []string{MQTTSourceHomeAssistant, MQTTSourceManual, MQTTSourceOff}
+}
 
 // validateOperational checks the settings the web UI may edit. They are
 // validated here, once, so the environment and the UI cannot disagree.

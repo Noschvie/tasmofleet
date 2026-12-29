@@ -31,7 +31,7 @@ func (h *handler) aclFor(routes map[model.DeviceID]transport.Path) bool {
 
 // brokerConfigured says a broker is configured, so whatever TasmoFleet sends through MQTT can reach every client of it.
 func (h *handler) brokerConfigured() bool {
-	return h.d.SysConfig != nil && h.storedMQTTURL() != ""
+	return h.d.SysConfig != nil && h.mqttSettings().MQTTURL != ""
 }
 
 // aclBinding names the broker the hidden warning is given for (#880, #962): host, port and user. The scheme is left out
@@ -44,11 +44,14 @@ func aclBinding(c config.Config) string {
 	return strings.ToLower(b.Host) + ":" + strconv.Itoa(b.Port) + "|" + c.MQTTUser
 }
 
-// mqttSettings is the broker, its user and the hidden ACL warning as the settings service holds them now.
+// mqttSettings is the broker in use with its source and user, and the hidden ACL warning, as the settings service holds
+// them now. The Home Assistant broker is no stored setting (#1625).
 func (h *handler) mqttSettings() config.Config {
 	var c config.Config
 	for _, f := range h.d.SysConfig.State() {
 		switch f.Key {
+		case "MQTT_SOURCE":
+			c.MQTTSource = f.Value
 		case "MQTT_URL":
 			c.MQTTURL = f.Value
 		case "MQTT_USER":
@@ -56,6 +59,13 @@ func (h *handler) mqttSettings() config.Config {
 		case "MQTT_ACL_WARNING_HIDDEN":
 			c.MQTTACLWarningHidden = f.Value
 		}
+	}
+	switch c.MQTTSource {
+	case config.MQTTSourceHomeAssistant:
+		b := h.d.SysConfig.HABroker()
+		c.MQTTURL, c.MQTTUser = b.URL, b.User
+	case config.MQTTSourceOff:
+		c.MQTTURL = ""
 	}
 	return c
 }

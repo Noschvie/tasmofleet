@@ -68,27 +68,23 @@ templ setupView(p setupPage) {
 		}
 		<form class="setup-form" method="post" action={ templ.SafeURL(p.Base + setupPath + "/finish") }>
 			<input type="hidden" name="csrf" value={ p.CSRF }/>
-			@brokerFields(brokerFieldsData{Host: p.MQTT.Host, Port: p.MQTT.Port, TLS: p.MQTT.TLS, Err: p.Errors["MQTT_URL"], Attrs: setupInvalid(p, "MQTT_URL")})
-			if p.Errors["MQTT_URL"] == "" {
-				<span class="ufield-help">With a broker TasmoFleet works over MQTT; HTTP is only the fallback.</span>
+			if p.Pick.On {
+				<div class="sf">
+					<div class="lrow"><span class="lbl">MQTT broker</span></div>
+					@ui.Segmented("MQTT broker", "v.MQTT_SOURCE", brokerSourceOptions(p.Pick.Source))
+					if e := p.Errors["MQTT_SOURCE"]; e != "" {
+						<span class="ufield-err" id="err-v.MQTT_SOURCE" role="alert">{ e }</span>
+					}
+				</div>
+				@haBrokerPanel(p.Pick.HA, false)
+				<div class="src-manual">
+					@setupBroker(p)
+				</div>
+				<p class="ufield-help src-off">TasmoFleet reaches the devices over HTTP. You can choose a broker later in System → Settings.</p>
+			} else {
+				@setupBroker(p)
 			}
-			<div class="setup-broker">
-				<label class="ufield">
-					<span class="ufield-label">MQTT user</span>
-					<input name="v.MQTT_USER" class="mono" value={ p.MQTTUser } maxlength="128" autocomplete="off" { setupInvalid(p, "MQTT_USER")... }/>
-				</label>
-				<label class="ufield">
-					<span class="ufield-label">MQTT password</span>
-					<input type="password" name="v.MQTT_PASSWORD" class="mono" maxlength="128" autocomplete="new-password" placeholder={ setupSecretHint(p.MQTTHasPassword) } { setupInvalid(p, "MQTT_PASSWORD")... }/>
-				</label>
-			</div>
-			if e := p.Errors["MQTT_USER"]; e != "" {
-				<span class="ufield-err" id="err-v.MQTT_USER" role="alert">{ e }</span>
-			}
-			if e := p.Errors["MQTT_PASSWORD"]; e != "" {
-				<span class="ufield-err" id="err-v.MQTT_PASSWORD" role="alert">{ e }</span>
-			}
-			<div class="sys-test">
+			<div class="sys-test src-any">
 				@ui.Button(ui.Btn{Label: "Test connection", Type: "submit", FormAction: p.Base + setupPath + "/mqtt-test", NoValidate: true})
 				if p.MQTTResult != "" {
 					if note := testNote(testMQTT, p.MQTTResult); note.Failed {
@@ -100,7 +96,9 @@ templ setupView(p setupPage) {
 					<span class="sys-test-help">Saves nothing.</span>
 				}
 			</div>
-			@aclHelp("Without an ACL on the broker, any client on it can read device passwords and backups.")
+			<div class="src-any src-wrap">
+				@aclHelp("Without an ACL on the broker, any client on it can read device passwords and backups.")
+			</div>
 			<label class="ufield">
 				<span class="ufield-label">Device networks</span>
 				<textarea name="v.DEVICE_NETWORKS" class="mono" rows="2" maxlength="2048" placeholder="192.168.1.0/24" { setupInvalid(p, "DEVICE_NETWORKS")... }>{ p.Networks }</textarea>
@@ -111,6 +109,10 @@ templ setupView(p setupPage) {
 						TasmoFleet only talks to devices inside these networks.
 						if p.NetworksStored {
 							Already set for this installation.
+						} else if p.HomeAssistant && p.Suggested != "" && p.Networks == p.Suggested {
+							Suggested from Home Assistant’s own network. Add every other network your Tasmota devices are in.
+						} else if p.HomeAssistant {
+							Enter every network your Tasmota devices are in.
 						} else if p.Suggested != "" && p.Networks == p.Suggested {
 							Suggested from this machine’s network interfaces: nothing is configured until you finish.
 						}
@@ -120,8 +122,43 @@ templ setupView(p setupPage) {
 			if p.CanScan {
 				<label class="ucheck"><input type="checkbox" name="scan" value="1" checked?={ p.Scan }/><span>Scan these networks for Tasmota devices when I finish<span class="ucheck-text">Ranges up to /22 (1024 addresses) each.</span></span></label>
 			}
+			if p.HomeAssistant {
+				<label class="ufield">
+					<span class="ufield-label">Firmware base URL</span>
+					<input name="v.FIRMWARE_BASE_URL" class="mono" value={ p.FirmwareURL } maxlength="512" autocomplete="off" placeholder="http://192.168.1.10:8092" { setupInvalid(p, "FIRMWARE_BASE_URL")... }/>
+					if e := p.Errors["FIRMWARE_BASE_URL"]; e != "" {
+						<span class="ufield-err" id="err-v.FIRMWARE_BASE_URL" role="alert">{ e }</span>
+					} else {
+						<span class="ufield-help">Your devices download firmware from here: Home Assistant’s address with the port on the app’s Network tab. It works after the next restart of the app.</span>
+					}
+				</label>
+			}
 			@ui.Button(ui.Btn{Label: "Finish setup", Kind: "primary", Tall: true, Type: "submit"})
 		</form>
+	}
+}
+
+// setupBroker are the fields of a typed broker.
+templ setupBroker(p setupPage) {
+	@brokerFields(brokerFieldsData{Host: p.MQTT.Host, Port: p.MQTT.Port, TLS: p.MQTT.TLS, Pick: p.Pick.On, Err: p.Errors["MQTT_URL"], Attrs: setupInvalid(p, "MQTT_URL")})
+	if p.Errors["MQTT_URL"] == "" {
+		<span class="ufield-help">With a broker TasmoFleet works over MQTT; HTTP is only the fallback.</span>
+	}
+	<div class="setup-broker">
+		<label class="ufield">
+			<span class="ufield-label">MQTT user</span>
+			<input name="v.MQTT_USER" class="mono" value={ p.MQTTUser } maxlength="128" autocomplete="off" { setupInvalid(p, "MQTT_USER")... }/>
+		</label>
+		<label class="ufield">
+			<span class="ufield-label">MQTT password</span>
+			<input type="password" name="v.MQTT_PASSWORD" class="mono" maxlength="128" autocomplete="new-password" placeholder={ setupSecretHint(p.MQTTHasPassword) } { setupInvalid(p, "MQTT_PASSWORD")... }/>
+		</label>
+	</div>
+	if e := p.Errors["MQTT_USER"]; e != "" {
+		<span class="ufield-err" id="err-v.MQTT_USER" role="alert">{ e }</span>
+	}
+	if e := p.Errors["MQTT_PASSWORD"]; e != "" {
+		<span class="ufield-err" id="err-v.MQTT_PASSWORD" role="alert">{ e }</span>
 	}
 }
 

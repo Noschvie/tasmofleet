@@ -69,8 +69,9 @@ func (v discView) OpenCount() int {
 // and the new devices (and, with ?ignored, the ignored ones), with selection, Ignore and Add.
 type discView struct {
 	Base, CSRF string
-	// Off: MQTT discovery is switched off (or there is no broker), only scans find devices.
+	// Off: only scans find devices: MQTT discovery is switched off, or (NoBroker) there is no broker to listen on.
 	Off       bool
+	NoBroker  bool
 	Settings  string // the settings page of discovery ("" when there is none)
 	Moves     []moveRow
 	Conflicts []moveRow
@@ -195,27 +196,39 @@ func (v discView) HasTable() bool { return len(v.Rows) > 0 || len(v.Moves) > 0 |
 // sends "on", the links and the hidden fields of the POST forms send "1".
 func ignoredShown(q url.Values) bool { return q.Get("ignored") != "" }
 
-// discoveryOff reports whether MQTT discovery cannot find devices: switched off in the
-// settings, or no broker to listen on.
-func (h *handler) discoveryOff() bool {
-	if h.d.MQTT() == "disabled" {
-		return true
-	}
+// discoveryOff reports whether MQTT discovery cannot find devices, and whether that is for want of a broker: then the
+// switch is on, and "switched off" would send the person to the wrong setting (#1804).
+func (h *handler) discoveryOff() (off, noBroker bool) {
 	if h.d.SysConfig != nil {
 		for _, f := range h.d.SysConfig.State() {
 			if f.Key == "DISCOVERY_MQTT" {
-				return f.Value == "false"
+				if f.Value == "false" {
+					return true, false
+				}
 			}
 		}
 	}
-	return false
+	noBroker = h.d.MQTT() == "disabled"
+	return noBroker, noBroker
+}
+
+// discSettingsLabel is the button of the note about MQTT discovery: it names where it leads.
+func discSettingsLabel(noBroker bool) string {
+	if noBroker {
+		return "MQTT settings"
+	}
+	return "Open settings"
 }
 
 func (h *handler) discoveryData(r *http.Request) discView {
 	q := listParams(r)
-	v := discView{ShowIgn: ignoredShown(q), Off: h.discoveryOff(), ProposalDays: proposalDays()}
+	v := discView{ShowIgn: ignoredShown(q), ProposalDays: proposalDays()}
+	v.Off, v.NoBroker = h.discoveryOff()
 	if h.d.SysConfig != nil {
 		v.Settings = httpBase(r) + sysPath + "?section=discovery"
+		if v.NoBroker {
+			v.Settings = httpBase(r) + sysTabPath("mqtt")
+		}
 	}
 	v.HasDefault = h.d.DefaultDevicePassword != nil && h.d.DefaultDevicePassword() != ""
 	now := h.d.Clock.Now()
@@ -272,7 +285,7 @@ func (h *handler) discoveryData(r *http.Request) discView {
 		v.Unident = append(v.Unident, moveRow{Name: u.Topic, Seen: u.SeenAt, SeenText: agoWords(now, u.SeenAt) + " · " + state, New: addr, Why: capitalize(u.Reason) + "."})
 	}
 	if text := strings.TrimSpace(r.URL.Query().Get("why")); text != "" && r.Method == http.MethodGet {
-		v.WhyQuery, v.Why = text, h.whyOf(r, base, text, v.Off)
+		v.WhyQuery, v.Why = text, h.whyOf(r, base, text, v.Off, v.NoBroker)
 	}
 	v.State = discState(q)
 	v.Sort, v.Dir = discSort(q)

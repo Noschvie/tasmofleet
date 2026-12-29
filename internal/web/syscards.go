@@ -74,7 +74,7 @@ var sysLayout = []sysTabDef{
 		{ID: "scan", Title: "Network scan", Stack: 2, Keys: []string{"DISCOVERY_SCAN", "DISCOVERY_SCAN_INTERVAL", "DISCOVERY_SCAN_CIDRS"}},
 	}},
 	{"mqtt", "MQTT", []int{2, 1}, []sysCardDef{
-		{ID: "broker", Title: "Broker", Note: "Changes apply at once.", Stack: 0, Keys: []string{"MQTT_URL", "MQTT_CA", "MQTT_USER", "MQTT_PASSWORD", "MQTT_ACL_WARNING_HIDDEN"}},
+		{ID: "broker", Title: "Broker", Note: "Changes apply at once.", Stack: 0, Keys: []string{"MQTT_SOURCE", "MQTT_URL", "MQTT_CA", "MQTT_USER", "MQTT_PASSWORD", "MQTT_ACL_WARNING_HIDDEN"}},
 		{ID: "topics", Title: "Topics", Stack: 1, Keys: []string{"MQTT_FULLTOPIC"}},
 		{ID: "topiccheck", Title: "Topic check", Note: "Whether a command to one device's topic can reach another device. Only reads what TasmoFleet stored; sends nothing.", Stack: 1},
 		{ID: "devicepasswords", Title: "Device MQTT passwords", Note: "TasmoFleet needs each device's MQTT password to back up and restore over MQTT.", Stack: 0, Keys: []string{"MQTT_PASSWORD_FROM_BACKUPS"}},
@@ -637,6 +637,7 @@ var sysCopies = map[string]sysCopy{
 	"TELEPERIOD":              {Help: "Offline after twice this time plus a minute.", Width: "xs", Info: "How often devices are expected to report their status (Tasmota calls it TelePeriod). A device without a report for twice this time plus a minute counts as offline."},
 	"DEVICE_DEFAULT_PASSWORD": {Help: "Stored, never shown. Prefills new devices.", Width: "half", Info: "Prefilled as the web password when you add a device or accept a discovered one (user admin). Each device keeps its own copy; you can still change it per device."},
 
+	"MQTT_SOURCE":             {Width: "full"},
 	"MQTT_URL":                {Width: "full"},
 	"MQTT_CA":                 {Help: caHelp, Info: caInfo, Width: "full"}, // drawn by sysInput (a text kept as typed) in a group that follows the TLS switch of the broker row
 	"MQTT_USER":               {Help: "Empty if the broker needs no login.", Width: "half"},

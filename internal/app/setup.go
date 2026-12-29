@@ -5,19 +5,58 @@ import (
 	"net"
 	"net/netip"
 	"slices"
+	"time"
 
 	"github.com/hellwand/tasmofleet/internal/discovery"
+	"github.com/hellwand/tasmofleet/internal/hassupervisor"
 	"github.com/hellwand/tasmofleet/internal/sysconfig"
+	"github.com/hellwand/tasmofleet/internal/web"
 )
 
 // setupService backs the first-run setup page.
 type setupService struct {
 	sys   *sysconfig.Service
 	addrs func() ([]net.Addr, error)
+	ha    *hassupervisor.Client // nil outside a Home Assistant app
 }
 
-func newSetupService(sys *sysconfig.Service) *setupService {
-	return &setupService{sys: sys, addrs: net.InterfaceAddrs}
+func newSetupService(sys *sysconfig.Service, ha *hassupervisor.Client) *setupService {
+	return &setupService{sys: sys, addrs: net.InterfaceAddrs, ha: ha}
+}
+
+// setupAsk bounds the questions to the Supervisor while the setup page waits for its suggestions.
+const setupAsk = 3 * time.Second
+
+// firmwareContainerPort is the firmware server's port in the app's config.yaml.
+const firmwareContainerPort = "80/tcp"
+
+// Suggest are the values the setup offers; nothing is configured until the admin saves. In a Home Assistant app the
+// machine's own interfaces are Home Assistant's internal container network, where no device ever is (#1803): there the
+// Supervisor names the real network, and the address the devices reach the firmware server at. Without its answer
+// nothing is suggested.
+func (s *setupService) Suggest(ctx context.Context) web.SetupSuggestions {
+	if s.ha == nil {
+		return web.SetupSuggestions{Networks: s.interfaceNetworks()}
+	}
+	ctx, cancel := context.WithTimeout(ctx, setupAsk)
+	defer cancel()
+	n, err := s.ha.Network(ctx)
+	if err != nil {
+		return web.SetupSuggestions{HomeAssistant: true}
+	}
+	out := web.SetupSuggestions{HomeAssistant: true}
+	for _, p := range n.Networks {
+		if p.Addr().IsPrivate() && discovery.FitsOneScan(p) && !slices.Contains(out.Networks, p) {
+			out.Networks = append(out.Networks, p)
+		}
+	}
+	if port, err := s.ha.HostPort(ctx, firmwareContainerPort); err == nil && port > 0 {
+		out.FirmwareURL = "http://" + netip.AddrPortFrom(n.Host, uint16(port)).String() //nolint:gosec // a port of the Supervisor, 1 to 65535
+		if port == 80 {
+			out.FirmwareURL = "http://" + n.Host.String()
+		}
+	}
+	return out
 }
 
 // Done: the setup was finished or skipped (the stored marker), nothing else. Device networks that the environment
@@ -32,9 +71,8 @@ func (s *setupService) Finish(ctx context.Context, actor string) error {
 
 func (s *setupService) NetworksConfigured() bool { return len(s.sys.Snapshot().DeviceNetworks) > 0 }
 
-// Suggestions lists the private IPv4 subnets of the machine's own interfaces. The
-// setup shows them as a proposal; nothing is configured until the admin saves.
-func (s *setupService) Suggestions() []netip.Prefix {
+// interfaceNetworks lists the private IPv4 subnets of the machine's own interfaces.
+func (s *setupService) interfaceNetworks() []netip.Prefix {
 	addrs, err := s.addrs()
 	if err != nil {
 		return nil

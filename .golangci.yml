@@ -27,6 +27,9 @@ linters:
     - forbidigo
     - depguard # package boundaries, see docs/dev/architecture.md "Package boundaries"
   settings:
+    misspell:
+      ignore-rules:
+        - mosquitto # the MQTT broker
     exhaustive:
       default-signifies-exhaustive: false
     forbidigo:

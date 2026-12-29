@@ -40,6 +40,9 @@ ports:
 # chooses "Home Assistant" as the MQTT broker, and never stored. "want", not "need": the app runs without a broker.
 services:
   - mqtt:want
+# The setup suggests Home Assistant's own network and address, which only the Supervisor knows (#1803). The default role
+# may read, not change anything.
+hassio_api: true
 # HTTP, asked by the Supervisor from its own address: /healthz on the ingress listener answers
 # nobody else, so this proves the handler and the peer check, which a tcp check would not.
 watchdog: "http://[HOST]:[PORT:8099]/healthz"

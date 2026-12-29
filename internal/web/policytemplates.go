@@ -3,6 +3,7 @@ package web
 import (
 	"net/url"
 
+	"github.com/hellwand/tasmofleet/internal/config"
 	"github.com/hellwand/tasmofleet/internal/model"
 	"github.com/hellwand/tasmofleet/internal/policy"
 	"github.com/hellwand/tasmofleet/internal/sysconfig"
@@ -75,8 +76,8 @@ func policyTemplates(brokerHost string) []ruleTemplate {
 
 // brokerHost is the host of the configured MQTT broker, "" without one.
 func (h *handler) brokerHost() string {
-	if h.d.SysConfig == nil {
-		return ""
+	if h.d.SysConfig == nil || h.mqttSettings().MQTTSource != config.MQTTSourceManual {
+		return "" // the Home Assistant broker's host name exists only inside Home Assistant: no device can use it
 	}
 	for _, f := range h.d.SysConfig.State() {
 		if f.Key == "MQTT_URL" && f.Value != "" {

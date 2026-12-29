@@ -919,7 +919,11 @@ func (a *runtime) webDeps(guard web.Guard) web.Deps {
 	}
 	deps.PolicyRules = a.rules
 	deps.PolicyLivePause = a.livePause
-	deps.Setup = newSetupService(a.svc.Sys)
+	var ha *hassupervisor.Client
+	if a.cfg.HAProfile {
+		ha = hassupervisor.New(supervisorURL, a.cfg.SupervisorToken)
+	}
+	deps.Setup = newSetupService(a.svc.Sys, ha)
 	if a.restore != nil {
 		deps.Restore = a.restore
 	}

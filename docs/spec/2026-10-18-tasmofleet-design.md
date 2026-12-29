@@ -3402,14 +3402,21 @@ Done (#443):
   users no access; the profile opens it on `:8099`;
 - the ingress keys of `config.yaml` (`ingress: true`, `ingress_port: 8099`, `panel_admin: true`).
 
+- the Home Assistant broker (#1625): `MQTT_SOURCE` is `manual`, `homeassistant` or `off`. With `homeassistant` the broker and
+  its login come from the Supervisor (`GET /services/mqtt`, `services: [mqtt:want]`), are asked again every minute and live in
+  memory only. `sysconfig.effective` lays them over the stored broker, so every reader of the configuration follows; the
+  typed broker stays stored for the way back. No answer keeps the known broker, "no such service" turns MQTT off. The login
+  is TasmoFleet's own: `sysconfig.DevicePassword` is empty then, so no file transfer, restore comparison or bulk action
+  gives it to a device. Outside the app the choice is not offered, and a stored one leaves MQTT off;
+- the setup's suggestions in the app (#1803): Home Assistant's networks and address (`GET /network/info`) and the host port of
+  the firmware server (`GET /addons/self/info`), never the container's own network. `hassio_api: true` with the default role.
+
 Open (#444):
 
 - more of the Supervisor client than the version question;
 - `map: [addon_config]` in `config.yaml`. The app options stay bootstrap settings only (`/data/options.json`, §16).
   Operational settings (device networks, MQTT, firmware, backups, policy) are set on the System settings page; the first
   start can be preseeded with `tasmofleet settings import` from the app's config directory;
-- MQTT broker and credentials from the Supervisor services API (`mqtt` service discovery): offered
-  as the suggestion in the setup instead of being typed;
 - the hot backup measured on a real installation (#1626).
 
 **Hot backup (#444).** The Supervisor runs `backup_pre: tasmofleet db snapshot` in the running app, packs `/data`, then runs

@@ -1,0 +1,15 @@
+package web
+
+// haBrokerPanel is what stands under the choice "Home Assistant" (#1625): what is known about that broker instead of its
+// fields. app.css shows the panel of the option that is on, so it works without scripts in the settings and in the setup.
+templ haBrokerPanel(v haBrokerView, devices bool) {
+	<div class="src-ha">
+		<div class="sys-status">
+			<span class={ "sys-status-dot", "t-" + v.Tone } aria-hidden="true"></span>
+			<div class="sys-status-text"><b>{ v.Title }</b> <span>{ v.Text }</span></div>
+		</div>
+		if devices && v.Host != "" {
+			<small class="ufield-help">Your devices connect to the same broker at Home Assistant’s own address.</small>
+		}
+	</div>
+}

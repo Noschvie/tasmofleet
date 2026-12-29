@@ -182,7 +182,9 @@ func openServices(cfg config.Config, log *slog.Logger, version string, importLeg
 	}
 	broker := &liveBroker{}
 	broker.set(cfg.MQTTURL)
+	broker.internal.Store(cfg.MQTTSource == config.MQTTSourceHomeAssistant)
 	sys.Subscribe(func(e sysconfig.Event) {
+		broker.internal.Store(e.New.MQTTSource == config.MQTTSourceHomeAssistant)
 		if slices.Contains(e.Keys, "MQTT_URL") {
 			broker.set(e.New.MQTTURL)
 		}
@@ -201,6 +203,8 @@ type liveBroker struct {
 	p atomic.Pointer[mqttbus.BrokerMatcher]
 	// aliases are the broker hosts that devices are heard on (#597); set once the health tracker exists.
 	aliases atomic.Pointer[brokerAliases]
+	// internal: the broker is Home Assistant's, under a host name that no device can use.
+	internal atomic.Bool
 }
 
 func (b *liveBroker) set(rawURL string) { b.p.Store(mqttbus.NewBrokerMatcher(rawURL, nil)) }
@@ -218,7 +222,15 @@ func (b *liveBroker) Same(host string, port int) bool {
 // SameAsURL reports whether a device's MQTT host is the broker host configured in TasmoFleet (MQTT_URL or the
 // setting): the matcher alone, without aliases (#1330). The Identity card flags a device by it; one device heard under
 // a remote name must not hide the difference for the others, so the aliases of Same stay out.
-func (b *liveBroker) SameAsURL(host string, port int) bool { return b.p.Load().Same(host, port) }
+//
+// With the Home Assistant broker the configured host is a name that exists only inside Home Assistant (core-mosquitto),
+// so every device would differ: there the aliases count (#1625).
+func (b *liveBroker) SameAsURL(host string, port int) bool {
+	if b.internal.Load() {
+		return b.Same(host, port)
+	}
+	return b.p.Load().Same(host, port)
+}
 
 // configuredBroker is the Prober's view of liveBroker: the matcher alone, without aliases (#597).
 // What the Prober decides is stored and the store never turns "ours" back into "other"; devicecmd

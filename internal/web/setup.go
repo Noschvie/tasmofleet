@@ -21,11 +21,18 @@ type SetupService interface {
 	Done() bool
 	// Finish records that the setup is over.
 	Finish(ctx context.Context, actor string) error
-	// Suggestions are private subnets of the machine's own interfaces. They are only
-	// suggestions: nothing is configured until the admin saves them.
-	Suggestions() []netip.Prefix
+	// Suggest are the values the setup offers. They are only suggestions: nothing is configured until the admin saves them.
+	Suggest(ctx context.Context) SetupSuggestions
 	// NetworksConfigured reports whether device networks are set (without them no device is contacted).
 	NetworksConfigured() bool
+}
+
+// SetupSuggestions are the values the setup offers.
+type SetupSuggestions struct {
+	Networks []netip.Prefix // private networks this machine, or the Home Assistant machine, is connected to
+	// HomeAssistant: TasmoFleet runs as a Home Assistant app, and the values come from Home Assistant.
+	HomeAssistant bool
+	FirmwareURL   string // where devices reach the firmware server, "" when it is not known
 }
 
 const setupPath = "/setup"
@@ -54,6 +61,9 @@ type setupPage struct {
 	NetworksHelp    string // the help text of the field in System settings, so both pages say the same
 	Suggested       string // comma separated suggestions, shown as a proposal only
 	NetworksStored  bool   // the field holds the stored value (the container's, or an earlier save), not a suggestion
+	HomeAssistant   bool   // the setup of the Home Assistant app: its words, and the firmware base URL
+	FirmwareURL     string // FIRMWARE_BASE_URL as typed or stored, else the suggestion
+	Pick            brokerPick
 	MQTT            sysMQTT
 	MQTTUser        string
 	MQTTHasPassword bool
@@ -66,7 +76,7 @@ type setupPage struct {
 
 // setupFocusOrder are the settings the setup may change, in the order of their inputs on the page: the first refused
 // one takes the focus.
-var setupFocusOrder = []string{"MQTT_URL", "MQTT_USER", "MQTT_PASSWORD", "DEVICE_NETWORKS"}
+var setupFocusOrder = []string{"MQTT_SOURCE", "MQTT_URL", "MQTT_USER", "MQTT_PASSWORD", "DEVICE_NETWORKS", "FIRMWARE_BASE_URL"}
 
 // setupKeys are the settings the setup may change; each has an input on the page, where its refusal is shown.
 var setupKeys = func() map[string]bool {
@@ -97,20 +107,27 @@ func (p setupPage) refusedBanner() string {
 func (h *handler) setupData(r *http.Request, posted, errs map[string]string) setupPage {
 	p := setupPage{Base: httpBase(r), CSRF: h.d.Guard.CSRFToken(r), Version: h.d.Version, Host: r.Host,
 		Errors: errs, CanScan: h.d.Discovery != nil}
+	h.askHABroker(r)
+	offer := h.d.Setup.Suggest(r.Context())
+	p.HomeAssistant = offer.HomeAssistant
 	var sugg []string
-	for _, s := range h.d.Setup.Suggestions() {
+	for _, s := range offer.Networks {
 		sugg = append(sugg, s.String())
 	}
 	p.Suggested = strings.Join(sugg, ",")
 	if f, ok := sysconfig.Lookup("DEVICE_NETWORKS"); ok {
 		p.NetworksHelp = strings.TrimSpace(f.Help)
 	}
-	url := ""
+	url, source := "", config.MQTTSourceManual
 	for _, st := range h.d.SysConfig.State() {
 		switch st.Key {
 		case "DEVICE_NETWORKS":
 			p.Networks = st.Value
 			p.NetworksStored = st.Value != ""
+		case "MQTT_SOURCE":
+			source = st.Value
+		case "FIRMWARE_BASE_URL":
+			p.FirmwareURL = st.Value
 		case "MQTT_URL":
 			url = st.Value
 		case "MQTT_USER":
@@ -129,6 +146,18 @@ func (h *handler) setupData(r *http.Request, posted, errs map[string]string) set
 	if v, ok := posted["MQTT_USER"]; ok {
 		p.MQTTUser = v
 	}
+	if v, ok := posted["FIRMWARE_BASE_URL"]; ok {
+		p.FirmwareURL = v
+	} else if p.FirmwareURL == "" {
+		p.FirmwareURL = offer.FirmwareURL
+	}
+	shown := source
+	if v, ok := posted["MQTT_SOURCE"]; ok {
+		shown = v
+	} else if b := h.d.SysConfig.HABroker(); posted == nil && b.URL != "" && b.Err == nil && sourceShown(source, url) == config.MQTTSourceOff {
+		shown = config.MQTTSourceHomeAssistant // nothing chosen yet, and Home Assistant has a broker
+	}
+	p.Pick = h.brokerPickOf(source, url, shown)
 	if p.Networks == "" {
 		p.Networks = p.Suggested
 	}
@@ -168,6 +197,14 @@ func (h *handler) setupForm(w http.ResponseWriter, r *http.Request, extras ...st
 			return nil, nil, nil, false
 		}
 	}
+	source, picked := values["MQTT_SOURCE"]
+	h.dropUnusedBroker(values, extra)
+	if _, kept := values["MQTT_SOURCE"]; picked && !kept {
+		extra["mqtt.off"] = "1" // no MQTT is what is stored: not saved again, but shown again after a refusal
+	}
+	if source == config.MQTTSourceManual && strings.TrimSpace(extra["mqtt.host"]) == "" {
+		return values, extra, &sysconfig.ValidationError{Fields: map[string]string{"MQTT_URL": "enter the broker host, or choose No MQTT"}}, true
+	}
 	return values, extra, composeMQTTURL(values, extra, h.storedMQTTURL()), true
 }
 
@@ -179,6 +216,9 @@ func setupShown(values, extra map[string]string) map[string]string {
 	}
 	if extra["scan"] == "1" {
 		shown["scan"] = "1"
+	}
+	if extra["mqtt.off"] == "1" {
+		shown["MQTT_SOURCE"] = config.MQTTSourceOff
 	}
 	return shown
 }
@@ -196,7 +236,7 @@ func (h *handler) setupMQTTTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	test := map[string]string{}
-	for _, k := range []string{"MQTT_URL", "MQTT_USER"} {
+	for _, k := range []string{"MQTT_SOURCE", "MQTT_URL", "MQTT_USER"} {
 		if v, ok := values[k]; ok {
 			test[k] = v
 		}

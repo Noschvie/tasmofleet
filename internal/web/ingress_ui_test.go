@@ -5,6 +5,7 @@ import (
 	"net/http/httptest"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/hellwand/tasmofleet/internal/auth"
 	"github.com/hellwand/tasmofleet/internal/httpx"
@@ -259,6 +260,43 @@ func TestSigninTabInTheHomeAssistantApp(t *testing.T) {
 		}
 		if !strings.Contains(got, "How people sign in") || !strings.Contains(got, "Asks you to confirm") {
 			t.Errorf("%s without INGRESS_LISTEN: the tab lost its label or its badge", method)
+		}
+	}
+}
+
+// Why: the app creates a local admin that nobody uses inside Home Assistant (its door, the direct port, is off). A
+// warning "Password change due" beside buttons that are all off asks for something nobody can or need do there. For
+// everybody else, and once the account was used, the warning stays: then somebody really has to choose a password.
+func TestTheUnusedLocalAdminIsNoTaskInHomeAssistant(t *testing.T) {
+	pages := NewPages()
+	setupWith(t, func(d *Deps) { d.Pages = pages; d.Principals = &memPrincipals{} })
+	last := auth.Guard{Reason: "This is the last active admin: make another admin first."}
+	for _, tc := range []struct {
+		name, method string
+		used, task   bool
+	}{
+		{"Home Assistant, never used", auth.ModeIngress, false, false},
+		{"Home Assistant, used before", auth.ModeIngress, true, true},
+		{"local viewer, never used", "local", false, true},
+	} {
+		u := auth.UserRow{Subject: "local:admin", Name: "admin", Method: auth.MethodLocal, Role: "admin", MustChangePassword: true, Guards: auth.UserGuards{Role: last, Disable: last, Delete: last}}
+		if tc.used {
+			u.LastLogin = time.Now().Add(-time.Hour)
+		}
+		ha := tc.method == auth.ModeIngress
+		list := renderAs(t, tc.method, func(w http.ResponseWriter, r *http.Request) {
+			pages.Users(w, r, http.StatusOK, auth.UsersPageData{BasePath: "/tf", CSRFToken: "tok", Self: "x", ViewOnly: ha, Users: []auth.UserRow{u}})
+		})
+		detail := renderAs(t, tc.method, func(w http.ResponseWriter, r *http.Request) {
+			pages.UserDetail(w, r, http.StatusOK, auth.UserDetailData{BasePath: "/tf", CSRFToken: "tok", Self: "x", ViewOnly: ha, User: u, Guards: u.Guards})
+		})
+		for page, body := range map[string]string{"list": list, "detail": detail} {
+			if strings.Contains(body, passwordChangeDue) != tc.task || strings.Contains(body, ">"+notSetUp+"<") == tc.task {
+				t.Errorf("%s, %s: the badge is wrong", tc.name, page)
+			}
+		}
+		if strings.Contains(detail, notSetUpWhy) == tc.task || !tc.task && strings.Contains(detail, "make another admin first") {
+			t.Errorf("%s: the reason is wrong", tc.name)
 		}
 	}
 }

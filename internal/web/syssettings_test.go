@@ -31,6 +31,9 @@ func TestSystemSettingsEveryFieldHasOnePlace(t *testing.T) {
 	body += snaps + bk
 	for _, st := range svc.State() {
 		name := `name="v.` + st.Key + `"`
+		if st.Key == "MQTT_SOURCE" {
+			continue // only in the Home Assistant app (TestTheBrokerChoiceIsOnlyInTheHomeAssistantApp)
+		}
 		if st.Key == "MQTT_URL" {
 			name = `name="mqtt.host"` // N18: the URL is edited as host, port and TLS
 		}

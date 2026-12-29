@@ -187,6 +187,7 @@ func (h *handler) sysNotifyAnswer(w http.ResponseWriter, r *http.Request, ch not
 // sysEnumLabel is a choice of a notification setting as the page words it.
 func sysEnumLabel(key, value string) string {
 	labels := map[string]map[string]string{
+		"MQTT_SOURCE":           {config.MQTTSourceHomeAssistant: "Home Assistant", config.MQTTSourceManual: "Other broker", config.MQTTSourceOff: "No MQTT"},
 		"NOTIFY_UPDATE_WHEN":    {config.NotifyWhenAny: "Any result", config.NotifyWhenProblems: "Failed or partial only"},
 		"NOTIFY_WEBHOOK_FORMAT": {config.NotifyFormatJSON: "Generic JSON", config.NotifyFormatHomeAssistant: "Home Assistant", config.NotifyFormatNtfy: "ntfy", config.NotifyFormatGotify: "Gotify"},
 		"NOTIFY_WEBHOOK_AUTH":   {config.NotifyAuthNone: "None", config.NotifyAuthHeader: "Secret header"},
@@ -200,7 +201,7 @@ func sysEnumLabel(key, value string) string {
 
 // sysSegmentedEnum says whether a choice is drawn as segments (two or three short choices).
 func sysSegmentedEnum(key string) bool {
-	return key == "NOTIFY_UPDATE_WHEN" || key == "NOTIFY_WEBHOOK_AUTH"
+	return key == "MQTT_SOURCE" || key == "NOTIFY_UPDATE_WHEN" || key == "NOTIFY_WEBHOOK_AUTH"
 }
 
 // sysEnumOptions are the segments of a choice setting.

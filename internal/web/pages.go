@@ -186,7 +186,7 @@ func usersViewOf(d auth.UsersPageData, now time.Time, nameOf func(subject string
 	for i, u := range users {
 		row := userRowView{
 			Name: u.Name, Avatar: u.Name, AvatarKey: u.Subject, Self: u.Subject == d.Self,
-			Role: capital(u.Role), Admin: u.Role == "admin", MustChange: u.MustChangePassword,
+			Role: capital(u.Role), Admin: u.Role == "admin", MustChange: u.MustChangePassword, NeverUsed: u.LastLogin.IsZero(),
 			Deactivated: u.Disabled, Sessions: sessionsText(u.Sessions),
 			MenuOpensUp: i >= 2 && i >= len(users)-2,
 		}
@@ -294,6 +294,21 @@ const stepUpDialogID = "users-stepup"
 // passwordChangeDue is the badge of an account that has to choose its own password at the next
 // sign-in: one name on the users list, the user's page and the style guide.
 const passwordChangeDue = "Password change due"
+
+// notSetUp is that badge for the first local account inside Home Assistant while nobody has ever used it (#1625): the
+// account is for the direct port, which is off by default, so nothing is due.
+const notSetUp = "Not set up"
+
+// notSetUpWhy says so on the account's page.
+const notSetUpWhy = "Only for opening TasmoFleet without Home Assistant, over the direct port. That port is off by default, so there is nothing to do."
+
+// passwordBadge is the badge of an account that has to choose its password, for a viewer from Home Assistant (ha) or not.
+func passwordBadge(ha, neverUsed bool) (ui.Tone, string) {
+	if ha && neverUsed {
+		return ui.ToneNeutral, notSetUp
+	}
+	return ui.ToneWarn, passwordChangeDue
+}
 
 // stepUpOf is the step-up dialog of the users pages while changes are locked; nil when the
 // viewer may change users now, or can never confirm (header principals, view only).
@@ -554,6 +569,12 @@ func (p *Pages) UserDetail(w http.ResponseWriter, r *http.Request, status int, d
 	v := p.h.view(r, u.Title, "users", nil)
 	if u.HAViewer = viewerIsIngress(v.User); u.HAViewer {
 		u.explainDisabled(d.User.Method)
+		if d.User.Method == auth.MethodLocal && d.User.MustChangePassword && d.User.LastLogin.IsZero() {
+			u.Why, u.Reasons = notSetUpWhy, nil // instead of "make another admin first", which nobody can or need do here
+			for l := range u.ReasonIDs {
+				u.ReasonIDs[l] = udInfoID
+			}
+		}
 	}
 	v.Crumbs = []ui.Crumb{{Label: u.Title}}
 	u.HideAudit = v.Simple // Simple mode (#1051) leaves out the Audit log link

@@ -346,8 +346,11 @@ func (s *Service) effective(c config.Config) config.Config {
 	if s.unreadable["MQTT_PASSWORD"] {
 		c.MQTTURL = ""
 	}
-	if c.MQTTSource == config.MQTTSourceHomeAssistant {
+	switch c.MQTTSource {
+	case config.MQTTSourceHomeAssistant:
 		c.MQTTURL, c.MQTTUser, c.MQTTPassword, c.MQTTCA = s.ha.URL, s.ha.User, s.ha.Password, ""
+	case config.MQTTSourceOff:
+		c.MQTTURL = ""
 	}
 	if s.unreadable["OIDC_CLIENT_SECRET"] {
 		c.AuthMode = "local"
@@ -875,6 +878,9 @@ func (s *Service) TestMQTT(ctx context.Context, req TestRequest) (string, error)
 	}
 	if req.Values["MQTT_SOURCE"] == config.MQTTSourceHomeAssistant {
 		return s.testHABroker(ctx, req)
+	}
+	if req.Values["MQTT_SOURCE"] == config.MQTTSourceOff {
+		return "", &ValidationError{Fields: map[string]string{"MQTT_SOURCE": "choose a broker to test"}}
 	}
 	cur := s.typed()
 	cand := cur

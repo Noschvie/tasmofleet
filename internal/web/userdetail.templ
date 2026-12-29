@@ -26,7 +26,8 @@ templ userDetailPage(v userDetailView) {
 					@ui.Badge(ui.ToneNeutral, "Deactivated")
 				}
 				if v.D.User.MustChangePassword {
-					@ui.Badge(ui.ToneWarn, passwordChangeDue)
+					{{ tone, label := passwordBadge(v.HAViewer, v.D.User.LastLogin.IsZero()) }}
+					@ui.Badge(tone, label)
 				}
 			</h1>
 			<p class="ud-sub">{ v.Sub }</p>

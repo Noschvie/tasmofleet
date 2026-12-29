@@ -32,6 +32,9 @@ type SysConfigService interface {
 	// Preview is the effective configuration with form values on top, validated, not stored.
 	// The second result lists stored secrets left out because the form names another target.
 	Preview(values map[string]string) (config.Config, []string, error)
+	// HABroker is the broker Home Assistant offers its apps, as last answered; RefreshHABroker asks again (#1625).
+	HABroker() sysconfig.HABroker
+	RefreshHABroker(ctx context.Context) error
 }
 
 const sysPath = "/settings/system"
@@ -109,6 +112,7 @@ type brokerFieldsData struct {
 	Host, Port string
 	TLS        bool
 	Err        string           // why the broker was refused, shown under the host
+	Pick       bool             // "No MQTT" is a choice of its own (brokerPick), so an empty host does not mean it
 	CanReset   bool             // the stored broker can be reset to the default (Settings only)
 	Attrs      templ.Attributes // aria attributes of the host input (the error or the help it is described by)
 	// The broker that is saved, drawn on the group so the save bar compares host, port and TLS with it and a
@@ -117,6 +121,14 @@ type brokerFieldsData struct {
 	StoredHost string
 	StoredPort string
 	StoredTLS  bool
+}
+
+// placeholder is what an empty host means.
+func (d brokerFieldsData) placeholder() string {
+	if d.Pick {
+		return "192.168.1.5"
+	}
+	return brokerHostPlaceholder
 }
 
 // The words of the broker group, one place for the Settings tab and the setup.
@@ -150,6 +162,7 @@ type sysPage struct {
 	Active       string // slug of the tab shown
 	StepUpErr    string // why the last confirmation failed (wrong password, too many attempts)
 	MQTT         sysMQTT
+	Pick         brokerPick // the choice of the broker, in the Home Assistant app only
 	Discovery    sysDiscovery
 	Storage      *sysStorage // Backups tab: storage summary and orphans (N9); nil without them
 	Resetting    bool        // the step-up dialog is for "Reset settings…"
@@ -183,6 +196,7 @@ func (h *handler) sysData(r *http.Request, posted map[string]string, errs map[st
 	svc := h.d.SysConfig
 	p := sysPage{Base: httpBase(r), CSRF: h.d.Guard.CSRFToken(r), Skipped: svc.Skipped(), Refused: errs}
 	p.ReadOnly = append(svc.ReadOnly(), sysLockedRows(svc.State())...)
+	h.askHABroker(r)
 	rows := map[string]sysRow{}
 	discoveryOn, hasMQTTPassword := false, false
 	var caPosted, caSaved string
@@ -223,6 +237,14 @@ func (h *handler) sysData(r *http.Request, posted map[string]string, errs map[st
 	for _, st := range svc.State() {
 		saved[st.Key] = st.Value
 	}
+	if src := rows["MQTT_SOURCE"]; src.Key != "" {
+		p.Pick = h.brokerPickOf(src.Value, saved["MQTT_URL"], src.Posted)
+		src.Value, src.Posted = sourceShown(src.Value, saved["MQTT_URL"]), p.Pick.Source
+		rows["MQTT_SOURCE"] = src
+		if !p.Pick.On {
+			delete(rows, "MQTT_SOURCE") // no choice to make outside the Home Assistant app
+		}
+	}
 	p.Posted = posted != nil
 	p.Notify = h.sysNotifyOf(saved)
 	p.Notify.Push = h.sysPushOf(r, p.Base)
@@ -230,7 +252,9 @@ func (h *handler) sysData(r *http.Request, posted map[string]string, errs map[st
 	p.MQTT.CAChanged = !caLocked && caPosted != caSaved
 	p.MQTT.CAOnly = p.MQTT.CAChanged && p.MQTT.Host == p.MQTT.StoredHost && p.MQTT.Port == p.MQTT.StoredPort
 	p.MQTT.CAKeepHost = p.MQTT.Host
-	p.MQTT.Cause = h.brokerCause(h.storedMQTTURL(), caSaved)
+	if !p.Pick.On || h.mqttSettings().MQTTSource == config.MQTTSourceManual { // the Home Assistant panel says its own cause
+		p.MQTT.Cause = h.brokerCause(h.storedMQTTURL(), caSaved)
+	}
 	p.MQTT.ACLHidden = h.aclWarningHidden()
 	p.MQTT.ACLOpen, p.MQTT.Off = h.brokerACLOpen(), !h.brokerConfigured()
 	p.MQTT.ACLReady = aclBinding(h.mqttSettings()) != ""
@@ -489,6 +513,14 @@ func sysPendingValue(key, v string) string {
 	return sysValueText(key, v)
 }
 
+// sysRestartTitle names what has to be restarted: Home Assistant shows no containers, it calls this an app.
+func sysRestartTitle(ingress bool) string {
+	if ingress {
+		return "Restart the TasmoFleet app."
+	}
+	return "Restart the TasmoFleet container."
+}
+
 // sysPendingText is one line of the restart banner. A secret names no value, not even a masked one: a new one is
 // stored, which is all the person needs to know.
 func sysPendingText(x sysPending) string {
@@ -619,6 +651,7 @@ func (h *handler) sysSave(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	h.dropUnusedBroker(values, extra)
 	var reuse []string
 	// shown is what the page shows again after a refused save: the values, and the keep option as ticked.
 	shown := func() map[string]string {
@@ -791,6 +824,7 @@ func (h *handler) sysMQTTTest(w http.ResponseWriter, r *http.Request) {
 	if !ok {
 		return
 	}
+	h.dropUnusedBroker(all, extra)
 	htmx := r.Header.Get("HX-Request") != ""
 	if err := composeMQTTURL(all, extra, h.storedMQTTURL()); err != nil {
 		if htmx {
@@ -801,7 +835,7 @@ func (h *handler) sysMQTTTest(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	values := map[string]string{}
-	for _, k := range []string{"MQTT_URL", "MQTT_USER", "MQTT_FULLTOPIC", "MQTT_CA"} {
+	for _, k := range []string{"MQTT_SOURCE", "MQTT_URL", "MQTT_USER", "MQTT_FULLTOPIC", "MQTT_CA"} {
 		if v, ok := all[k]; ok {
 			values[k] = v
 		}
@@ -1027,10 +1061,13 @@ func (h *handler) aclHiddenValue(ticked bool, values map[string]string) string {
 	}
 	cur := h.mqttSettings()
 	next := cur
-	if u, ok := values["MQTT_URL"]; ok {
+	if s, ok := values["MQTT_SOURCE"]; ok && s != cur.MQTTSource {
+		return "" // another broker: its own warning
+	}
+	if u, ok := values["MQTT_URL"]; ok && cur.MQTTSource == config.MQTTSourceManual {
 		next.MQTTURL = u
 	}
-	if u, ok := values["MQTT_USER"]; ok {
+	if u, ok := values["MQTT_USER"]; ok && cur.MQTTSource == config.MQTTSourceManual {
 		next.MQTTUser = u
 	}
 	if aclBinding(next) != aclBinding(cur) {
@@ -1433,7 +1470,7 @@ func sysNotice(row sysRow) string {
 //
 // The days of a schedule offer none: their default is no day, which unticking the chips already does.
 func sysCanReset(row sysRow) bool {
-	if row.Key == "BACKUP_DAYS" || row.Key == "SNAPSHOT_DAYS" {
+	if row.Key == "BACKUP_DAYS" || row.Key == "SNAPSHOT_DAYS" || row.Key == "MQTT_SOURCE" { // three options, all in view
 		return false
 	}
 	return row.Source == "stored" && (row.Secret || row.Value != sysDefault(row))

@@ -11,6 +11,7 @@ import (
 	"testing"
 
 	"github.com/hellwand/tasmofleet/internal/auth"
+	"github.com/hellwand/tasmofleet/internal/config"
 	"github.com/hellwand/tasmofleet/internal/settings"
 	"github.com/hellwand/tasmofleet/internal/sysconfig"
 )
@@ -182,7 +183,7 @@ func TestAnUnparseableSettingDoesNotHideTheOthers(t *testing.T) {
 	}
 }
 
-// Why (#1098): the setup form has an input for every setting it may change, so a refusal of any of them has a place
+// Why (#1098): the setup form (the one of the Home Assistant app has them all) has an input for every setting it may change, so a refusal of any of them has a place
 // to sit. If one lost its message element, the refusal would count towards the summary and show nowhere.
 func TestEverySetupSettingShowsItsRefusalAtTheInput(t *testing.T) {
 	errs := map[string]string{}
@@ -190,7 +191,7 @@ func TestEverySetupSettingShowsItsRefusalAtTheInput(t *testing.T) {
 		errs[k] = "refused " + k
 	}
 	var sb strings.Builder
-	if err := setupView(setupPage{Errors: errs}).Render(context.Background(), &sb); err != nil {
+	if err := setupView(setupPage{Errors: errs, HomeAssistant: true, Pick: brokerPick{On: true, Source: config.MQTTSourceManual}}).Render(context.Background(), &sb); err != nil {
 		t.Fatal(err)
 	}
 	body := sb.String()
@@ -199,8 +200,8 @@ func TestEverySetupSettingShowsItsRefusalAtTheInput(t *testing.T) {
 			t.Errorf("%s: its refusal has no place on the setup page", k)
 		}
 	}
-	if n := summaries(body); n != 1 || !strings.Contains(body, "Fix 4 fields.") {
-		t.Errorf("%d summaries for four refused settings, want one saying Fix 4 fields", n)
+	if n := summaries(body); n != 1 || !strings.Contains(body, "Fix 6 fields.") {
+		t.Errorf("%d summaries for six refused settings, want one saying Fix 6 fields", n)
 	}
 }
 

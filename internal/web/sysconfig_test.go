@@ -67,6 +67,12 @@ func sysEnvFull(t *testing.T, stepped bool, mutate func(*Deps), extraEnv ...stri
 // sysEnvTesters is sysEnvFull with the connection testers swapped; nil keeps the passing ones.
 func sysEnvTesters(t *testing.T, stepped bool, testMQTT func(context.Context, sysconfig.MQTTParams) error, testSSO func(context.Context, string) (string, error), mutate func(*Deps), extraEnv ...string) (*env, *sysconfig.Service, *sysMem, *atomic.Bool) {
 	t.Helper()
+	return sysEnvIn(t, stepped, nil, testMQTT, testSSO, mutate, extraEnv...)
+}
+
+// sysEnvIn is sysEnvTesters inside a Home Assistant app when ha, its answer about the broker, is not nil.
+func sysEnvIn(t *testing.T, stepped bool, ha func(context.Context) (sysconfig.MQTTParams, error), testMQTT func(context.Context, sysconfig.MQTTParams) error, testSSO func(context.Context, string) (string, error), mutate func(*Deps), extraEnv ...string) (*env, *sysconfig.Service, *sysMem, *atomic.Bool) {
+	t.Helper()
 	if testMQTT == nil {
 		testMQTT = func(context.Context, sysconfig.MQTTParams) error { return nil }
 	}
@@ -86,7 +92,7 @@ func sysEnvTesters(t *testing.T, stepped bool, testMQTT func(context.Context, sy
 	cfg.DeviceNetworks = []netip.Prefix{netip.MustParsePrefix("172.31.13.0/24")}
 	aud := &fakeAudit{}
 	svc, err := sysconfig.New(context.Background(), sysconfig.Options{Base: cfg, Store: mem, Audit: aud,
-		TestMQTT: testMQTT, TestSSO: testSSO})
+		TestMQTT: testMQTT, TestSSO: testSSO, HABroker: ha})
 	if err != nil {
 		t.Fatal(err)
 	}

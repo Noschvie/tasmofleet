@@ -27,7 +27,7 @@ func TestSetupIsDoneOnlyWhenFinishedNotWhenNetworksCameFromTheEnvironment(t *tes
 		if err != nil {
 			t.Fatal(err)
 		}
-		return newSetupService(sys)
+		return newSetupService(sys, nil)
 	}
 	s := open()
 	if !s.NetworksConfigured() {

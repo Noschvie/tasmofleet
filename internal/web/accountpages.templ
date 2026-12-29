@@ -381,6 +381,7 @@ type userRowView struct {
 	Admin        bool
 	Deactivated  bool
 	MustChange   bool
+	NeverUsed bool // nobody has ever signed in with it
 	Source       string // "Local", "SSO · Authentik", "Proxy header"
 	Last         string // "2h ago", "Never signed in", "Deactivated"
 	LastAt       string // RFC 3339 of the last sign-in for <time>; empty: no time
@@ -427,7 +428,8 @@ templ usersPage(v usersView) {
 						@ui.Badge(ui.ToneNeutral, "Deactivated")
 					}
 					if u.MustChange {
-						@ui.Badge(ui.ToneWarn, passwordChangeDue)
+						{{ tone, label := passwordBadge(v.HA, u.NeverUsed) }}
+						@ui.Badge(tone, label)
 					}
 				</span>
 				<span class="urow-meta">{ u.Source }</span>

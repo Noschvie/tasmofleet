@@ -3,6 +3,7 @@ package web
 import (
 	"time"
 
+	"github.com/hellwand/tasmofleet/internal/config"
 	"github.com/hellwand/tasmofleet/internal/model"
 	"github.com/hellwand/tasmofleet/internal/transport"
 	"github.com/hellwand/tasmofleet/internal/web/ui"
@@ -193,7 +194,7 @@ func (h *handler) learnPasswordsOn() bool {
 // brokerHasPassword says TasmoFleet's broker password is set: without it "use the broker password" would send
 // nothing.
 func (h *handler) brokerHasPassword() bool {
-	if h.d.SysConfig == nil {
+	if h.d.SysConfig == nil || h.mqttSettings().MQTTSource == config.MQTTSourceHomeAssistant { // that login is no device's
 		return false
 	}
 	for _, st := range h.d.SysConfig.State() {

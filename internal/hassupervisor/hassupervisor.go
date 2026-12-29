@@ -10,6 +10,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"net/netip"
 	"strconv"
 	"strings"
 	"sync"
@@ -129,6 +130,67 @@ func (c *Client) MQTT(ctx context.Context) (MQTT, error) {
 		return MQTT{}, errors.New("supervisor: GET /services/mqtt names no usable broker")
 	}
 	return m, nil
+}
+
+// Network is Home Assistant's own place in the network: its address and the IPv4 networks it is connected to, the
+// primary interface first. An app sees only the container network itself. It needs "hassio_api: true".
+type Network struct {
+	Host     netip.Addr
+	Networks []netip.Prefix
+}
+
+// Network asks for the network of the machine that Home Assistant runs on.
+func (c *Client) Network(ctx context.Context) (Network, error) {
+	var a struct {
+		Interfaces []struct {
+			Enabled   bool `json:"enabled"`
+			Connected bool `json:"connected"`
+			Primary   bool `json:"primary"`
+			IPv4      struct {
+				Address []string `json:"address"`
+			} `json:"ipv4"`
+		} `json:"interfaces"`
+	}
+	if err := c.get(ctx, "/network/info", &a); err != nil {
+		return Network{}, err
+	}
+	var n Network
+	for _, primary := range []bool{true, false} {
+		for _, i := range a.Interfaces {
+			if i.Primary != primary || !i.Enabled || !i.Connected {
+				continue
+			}
+			for _, text := range i.IPv4.Address {
+				p, err := netip.ParsePrefix(text)
+				if err != nil || !p.Addr().Is4() {
+					continue
+				}
+				if !n.Host.IsValid() {
+					n.Host = p.Addr()
+				}
+				n.Networks = append(n.Networks, p.Masked())
+			}
+		}
+	}
+	if !n.Host.IsValid() {
+		return Network{}, errors.New("supervisor: GET /network/info names no IPv4 address")
+	}
+	return n, nil
+}
+
+// HostPort is the port of the Home Assistant machine that leads to the app's container port ("80/tcp"), 0 when the
+// administrator switched it off.
+func (c *Client) HostPort(ctx context.Context, container string) (int, error) {
+	var a struct {
+		Network map[string]*int `json:"network"`
+	}
+	if err := c.get(ctx, "/addons/self/info", &a); err != nil {
+		return 0, err
+	}
+	if p := a.Network[container]; p != nil {
+		return *p, nil
+	}
+	return 0, nil
 }
 
 // AtLeast compares two versions of the form year.month.patch; what follows the patch number (".dev0412") does not

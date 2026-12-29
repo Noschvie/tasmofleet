@@ -69,6 +69,7 @@ type pwCard struct {
 	Rows        []pwCardRow // the devices without a password: the bulk action and its dialog
 	Testing     int         // devices whose test is queued or running
 	CanBulk     bool        // a broker password is set and there are devices to give it to
+	NoBulkWhy   string      // why not, when it is the password that is missing
 	Base, CSRF  string
 }
 
@@ -199,6 +200,7 @@ func (h *handler) passwordCardOf(ctx context.Context, v view, filter string) *pw
 	}
 	c.Groups = groupPWEntries(entries, c.Filter)
 	c.CanBulk = v.IsAdmin && len(c.Rows) > 0 && h.brokerHasPassword()
+	c.NoBulkWhy = h.noBrokerPasswordWhy()
 	return c
 }
 
@@ -276,7 +278,7 @@ func (h *handler) pwBrokerConfirm(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !h.brokerHasPassword() {
-		h.pwNoBrokerPassword(w, r, "TasmoFleet has no broker password to use. Set it under Broker first.")
+		h.pwNoBrokerPassword(w, r, "TasmoFleet has no broker password to use. "+h.noBrokerPasswordWhy())
 		return
 	}
 	rows := c.Rows
@@ -323,7 +325,7 @@ func (h *handler) pwBrokerSet(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if !h.brokerHasPassword() {
-		h.pwNoBrokerPassword(w, r, "Nothing was changed: TasmoFleet has no broker password to use.")
+		h.pwNoBrokerPassword(w, r, "Nothing was changed: TasmoFleet has no broker password to use. "+h.noBrokerPasswordWhy())
 		return
 	}
 	c := h.passwordCardOf(r.Context(), h.view(r, "", "system", nil), "")

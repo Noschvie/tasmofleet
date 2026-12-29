@@ -117,7 +117,7 @@ type Config struct {
 	AllowInsecureHTTP bool     `env:"ALLOW_INSECURE_HTTP" default:"false"`
 
 	// MQTTSource says where the broker comes from (#1625): manual is MQTT_URL with its user, password and CA;
-	// homeassistant is the broker that Home Assistant offers its apps, asked from the Supervisor and never stored.
+	// homeassistant is the broker that Home Assistant offers its apps, asked from the Supervisor and never stored; off is no MQTT.
 	// What was typed stays stored meanwhile, so switching back needs nothing typed again.
 	MQTTSource    string `env:"MQTT_SOURCE" ui:"true" default:"manual"`
 	MQTTURL       string `env:"MQTT_URL" ui:"true"` // tcp://192.168.1.5:1883; empty disables MQTT

@@ -38,7 +38,7 @@ func proposalDays() int { return int(discovery.ProposalTTL / (24 * time.Hour)) }
 
 // whyOf asks discovery about text and words the answer. A text it cannot look up, and an error, become
 // a sentence in the box; neither fails the page, and the text itself is never logged (it is free input).
-func (h *handler) whyOf(r *http.Request, base, text string, off bool) *whyView {
+func (h *handler) whyOf(r *http.Request, base, text string, off, noBroker bool) *whyView {
 	a := &whyView{Query: text}
 	x, err := h.d.Discovery.Explain(r.Context(), text)
 	switch {
@@ -57,7 +57,9 @@ func (h *handler) whyOf(r *http.Request, base, text string, off bool) *whyView {
 	}
 	if len(a.Lines) == 0 {
 		a.Message = "TasmoFleet has not seen this on MQTT since it started, and has no proposal for it from the last " + days + " days, and no device in the device list matches it."
-		if off {
+		if noBroker {
+			a.Message += " No MQTT broker is set up, so topics are not tracked at all."
+		} else if off {
 			a.Message += " MQTT discovery is switched off, so topics are not tracked at all."
 		}
 	}
