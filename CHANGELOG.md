@@ -4,6 +4,16 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.66.2 "Macquarie" (2026-12-29)
+
+### Upgrade notes: action may be required
+
+- **Home Assistant app only: the default port of the firmware server is now 8092, so check your firmware base URL.** If you never changed the port on the app's Network tab, the update moves the firmware server from host port 8081 to 8092. Replace `:8081` with `:8092` in the firmware base URL (System, Settings, Advanced) and restart the app, or enter 8081 for `80/tcp` on the Network tab to keep the old port. A port you set yourself stays. Docker and Unraid installations are not affected (#1800)
+
+### Fixed
+
+- **The Home Assistant app starts next to the OpenThread Border Router.** Home Assistant app: the firmware server is mapped to host port 8092 instead of 8081 by default. The OpenThread Border Router app uses 8081, so TasmoFleet did not start on installations with Thread ("port 8081 is already in use") (#1800)
+
 ## 0.66.1 "Macquarie" (2026-12-28)
 
 ### Added
