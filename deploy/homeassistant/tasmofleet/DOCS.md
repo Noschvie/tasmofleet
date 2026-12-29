@@ -33,7 +33,7 @@ TasmoFleet administrators who signed in locally.
 
 | Container port | Default host port | Use                                                                            |
 | -------------- | ----------------- | ------------------------------------------------------------------------------ |
-| `80/tcp`       | `8081`            | Firmware server your Tasmota devices download updates from (plain HTTP).       |
+| `80/tcp`       | `8092`            | Firmware server your Tasmota devices download updates from (plain HTTP).       |
 | `8080/tcp`     | off               | Optional direct web interface (HTTPS, self-signed certificate, local sign-in). |
 
 Change the host port on the app's **Network** tab if it is taken. The firmware server is the reason for the
@@ -61,7 +61,7 @@ Settings live in TasmoFleet's own database (System settings page), not in this a
 - **Device networks**: the address ranges your Tasmota devices live in. Nothing is contacted until
   you set them.
 - **Firmware base URL**: the address the devices use to reach the firmware server, for example
-  `http://192.168.1.10:8081` (the Home Assistant host and the host port above, not `localhost`).
+  `http://192.168.1.10:8092` (the Home Assistant host and the host port above, not `localhost`).
   The firmware server starts after the next restart of the app. Restart it after you save the firmware base URL.
 - **MQTT** (optional): enter your broker (for example the Mosquitto app) by hand. It is not looked up
   automatically yet.

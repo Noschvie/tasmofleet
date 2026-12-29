@@ -3387,7 +3387,7 @@ component, device, job, batch, request_id, remote, user`. No secrets (redactor),
 
 Phase 1 (#442) is in the tree: `deploy/homeassistant/tasmofleet/` (`config.yaml` with ingress on
 `ingress_port: 8099` and `panel_admin: true`, the direct UI port `8080/tcp` off by default (`null`; switched on in the app's
-Network tab for local sign-in with a self-signed certificate), `80/tcp` mapped to host 8081 for the firmware server, a watchdog
+Network tab for local sign-in with a self-signed certificate), `80/tcp` mapped to host 8092 for the firmware server, a watchdog
 on `/healthz` of the ingress listener, `backup: hot` with a database copy (below), `stage: experimental`, no `webui` key; `DOCS.md`, icons, translations),
 the profile in §16 and the runbook `docs/runbooks/home-assistant-app.md`.
 

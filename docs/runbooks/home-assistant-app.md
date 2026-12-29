@@ -17,7 +17,7 @@ Supervisor that is **not** your real Home Assistant. Never test on the household
   in sidebar** (`ingress_panel`; without it the app opens only from its own page, "Open web UI") and **Watchdog**
   (`watchdog`; without it the Supervisor never calls `/healthz`). `DOCS.md` tells the user to turn both on, and the
   devcontainer run turns them on through the API before it relies on them.
-- The firmware server (container port 80, mapped to 8081) is the only other port; devices fetch OTA images from it
+- The firmware server (container port 80, mapped to 8092) is the only other port; devices fetch OTA images from it
   over plain HTTP.
 
 ## What CI proves without a Supervisor
@@ -125,7 +125,7 @@ An update through the firmware port, done by hand on 2026-11-01 (#442), in the s
    sign-in): sign in as `admin` (the option's password; the first sign-in asks for a new one), run the setup with the
    device network `172.30.32.0/23`; a fresh setup starts in Simple mode, so on System, Settings, General switch to Full mode with the
    Mode card (or open Settings with `?tab=advanced`), then Advanced, Firmware base URL
-   `http://172.30.32.1:8081` (the host address and the mapped host port), save, and restart the app (the page says
+   `http://172.30.32.1:8092` (the host address and the mapped host port), save, and restart the app (the page says
    "Restart the TasmoFleet container").
 4. Add the simulated device (`DEVENV_DEVICE ... addr=` of an HTTP-only profile such as `plug-4m-http`), start an
    update to the version `DEVENV_FW_VERSION`. The firmware request appears in the app log with the device host as

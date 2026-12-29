@@ -74,9 +74,9 @@ function ha(a) {
   if (c1 === "apps" && c2 === "info") {
     // config.yaml of phase 1 (a reverted file): no ingress, the direct port on, a webui link
     if (failure === "no-ingress") {
-      return ok(["name: TasmoFleet", "stage: experimental", "webui: https://[HOST]:8080", "network:", "  8080/tcp: 8080", "  80/tcp: 8081", "options:", "- name: initial_admin_password", ""].join("\\n"));
+      return ok(["name: TasmoFleet", "stage: experimental", "webui: https://[HOST]:8080", "network:", "  8080/tcp: 8080", "  80/tcp: 8092", "options:", "- name: initial_admin_password", ""].join("\\n"));
     }
-    return ok(["name: TasmoFleet", "stage: experimental", "webui: null", "ingress: true", "ingress_port: 8099", "ingress_entry: /api/hassio_ingress/faketoken", "watchdog: true", "network:", "  8080/tcp: null", "  80/tcp: 8081", "options:", "- name: initial_admin_password", ""].join("\\n"));
+    return ok(["name: TasmoFleet", "stage: experimental", "webui: null", "ingress: true", "ingress_port: 8099", "ingress_entry: /api/hassio_ingress/faketoken", "watchdog: true", "network:", "  8080/tcp: null", "  80/tcp: 8092", "options:", "- name: initial_admin_password", ""].join("\\n"));
   }
   if (c1 === "apps" && c2 === "logs") return ok("created the initial admin account from INITIAL_ADMIN_PASSWORD\\nmsg=\\\"ingress listening\\\" addr=[::]:8099 peer=172.30.32.2\\n" + (fs.existsSync(state + "/restored") && failure !== "no-copy" ? "msg=\\"restored from a Home Assistant backup\\"\\n" : ""));
   // the Supervisor never comes up: the script's bounded retry loop keeps waiting

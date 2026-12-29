@@ -4,7 +4,7 @@
 # only a Supervisor can prove (#442, #443, runbook docs/runbooks/home-assistant-app.md):
 #   1. the Supervisor accepts deploy/homeassistant/tasmofleet/config.yaml (the store lists the app; after the
 #      install ingress, the ingress port, the sidebar panel (title, icon, administrators only), the ports (direct
-#      port off, firmware port 8081) and the options schema are what config.yaml says; the Supervisor is 2026.10.4
+#      port off, firmware port 8092) and the options schema are what config.yaml says; the Supervisor is 2026.10.4
 #      or later, the minimum the app's documentation names)
 #   2. install + start with the option initial_admin_password: /healthz answers on the ingress port 8099 when asked
 #      from the Supervisor's container (the watchdog's request), the option reached the app (the admin is created
@@ -168,9 +168,9 @@ phase install
 step "2. install, option, panel"
 retry 300 ha apps install local_tasmofleet || fail "install failed"
 # what the Supervisor made of config.yaml (ingress, ports, option schema); only an installed app shows it. The direct
-# port is off (8080/tcp: null), the firmware port is mapped (80/tcp: 8081), and there is no webui link.
+# port is off (8080/tcp: null), the firmware port is mapped (80/tcp: 8092), and there is no webui link.
 info=$(ha apps info local_tasmofleet 2>&1) || fail "ha apps info: $info"
-for want in "^ingress: true" "^ingress_port: 8099" "^ +8080/tcp: null" "^ +80/tcp: 8081" "^webui: null" "^stage: experimental" "name: initial_admin_password"; do
+for want in "^ingress: true" "^ingress_port: 8099" "^ +8080/tcp: null" "^ +80/tcp: 8092" "^webui: null" "^stage: experimental" "name: initial_admin_password"; do
 	echo "$info" | grep -Eq -- "$want" || fail "ha apps info lacks '$want'"
 done
 echo "$info" | grep -E '^(name|stage|webui|rating|version_latest|ingress|host_network)|8080/tcp|80/tcp|initial_admin_password' | sed 's/^/  /'

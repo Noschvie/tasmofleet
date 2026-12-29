@@ -59,7 +59,8 @@ func TestAppIconsAreTheBrandingFiles(t *testing.T) {
 // ingress to the port of the profile's ingress listener, or the sidebar opens a dead end. The direct
 // UI port is optional and off by default (PO decision on #209: ingress is the main way in), so it must
 // not be published, and no webui link may point to it. The firmware server (80 in the container) is
-// the one port devices fetch updates from and stays mapped. The watchdog asks the ingress listener's
+// the one port devices fetch updates from and stays mapped, not to 8081: the official OpenThread Border
+// Router app holds that port on the host, and the app would not start next to it (#1800). The watchdog asks the ingress listener's
 // /healthz, which only the Supervisor may reach (a tcp check would not prove the handler).
 func TestAppPortsMatchTheProfile(t *testing.T) {
 	b, err := os.ReadFile("../../deploy/homeassistant/tasmofleet/config.yaml")
@@ -75,7 +76,7 @@ func TestAppPortsMatchTheProfile(t *testing.T) {
 		"\ningress: true\n",
 		"\ningress_port: " + ingressPort + "\n",
 		"\npanel_admin: true\n",
-		"\nports:\n  8080/tcp: null\n  80/tcp: 8081\n",
+		"\nports:\n  8080/tcp: null\n  80/tcp: 8092\n",
 		`watchdog: "http://[HOST]:[PORT:` + ingressPort + `]/healthz"`,
 		"\nimage: ghcr.io/hellwand/tasmofleet-ha\n",
 	} {

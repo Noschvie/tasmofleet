@@ -32,10 +32,10 @@ panel_admin: true
 # The direct UI port (local sign-in, self-signed TLS) is optional and off by default (null): turn it
 # on in the app's Network tab, see DOCS.md. The listener inside the container keeps running.
 # 80 inside the container is the firmware server that the devices fetch updates from (plain HTTP);
-# it is mapped to 8081 because 80 is usually taken.
+# it is mapped to 8092 because 80 is usually taken and 8081 belongs to the OpenThread Border Router app (#1800).
 ports:
   8080/tcp: null
-  80/tcp: 8081
+  80/tcp: 8092
 # HTTP, asked by the Supervisor from its own address: /healthz on the ingress listener answers
 # nobody else, so this proves the handler and the peer check, which a tcp check would not.
 watchdog: "http://[HOST]:[PORT:8099]/healthz"
