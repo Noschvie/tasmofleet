@@ -367,7 +367,8 @@ data directory (TasmoAdmin lesson A4).
   (`Router.TopicStatus5`), and only exactly one reply with a stored MAC lets it go on; `Status 2`, `Status 4` (the
   language is the build's locale ID, #686) and the facts follow, pinned to MQTT, and the store writes the result only
   while the device still has the topic that was asked (`store.ProbeGuard.Topic`). A second reply or another MAC marks
-  the topic (#852) and, like a check that learnt nothing or a read after it that goes unanswered, sends the whole probe
+  the topic (#852; replies that all carry one MAC are asked for once more first, since Tasmota also publishes the
+  reply to a `Status 5` over HTTP on its topic, #1809) and, like a check that learnt nothing or a read after it that goes unanswered, sends the whole probe
   to the address, whose `Status 5` vouches for its `Status 2`, `Status 4` or bare `Upgrade` (and on minimal firmware
   the image source of the minimal detection rule). An address that is no stored device yet (no topic, no MAC to
   compare), minimal and safeboot firmware (no `Status 5`) and a device MQTT cannot serve are probed at the address.

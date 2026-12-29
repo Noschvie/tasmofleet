@@ -186,12 +186,34 @@ func (r *Router) TopicStatus5(ctx context.Context, id model.DeviceID) (model.Dev
 	return d, replies, err
 }
 
+// sameDeviceAgain says that more than one reply came and all carry one MAC. Tasmota also publishes the reply to a command
+// that came over HTTP on its topic, so that is most likely one device that somebody asked over HTTP at the same moment
+// (#1809). It does not prove it, so statusFive asks once more, and what is heard then counts.
+func sameDeviceAgain(replies []json.RawMessage) bool {
+	first := ""
+	for _, raw := range replies {
+		var s5 struct{ StatusNET struct{ Mac string } }
+		if json.Unmarshal(raw, &s5) != nil {
+			return false
+		}
+		mac := NormMAC(s5.StatusNET.Mac)
+		if mac == "" || first != "" && mac != first {
+			return false
+		}
+		first = mac
+	}
+	return len(replies) > 1
+}
+
 // statusFive asks Status 5 and returns every reply that came within identityWindow of the first. A window cut short
 // is the channel's error (MQTTMultiReader); on any error nothing is returned, so no caller reads replies of a window
 // that was not heard to its end.
 func (r *Router) statusFive(ctx context.Context, m MQTTDoer, d model.Device) ([]json.RawMessage, error) {
 	if mr, ok := m.(MQTTMultiReader); ok {
 		replies, err := mr.DoAll(ctx, d, "Status 5", identityWindow)
+		if err == nil && sameDeviceAgain(replies) {
+			replies, err = mr.DoAll(ctx, d, "Status 5", identityWindow)
+		}
 		if err != nil {
 			return nil, err
 		}

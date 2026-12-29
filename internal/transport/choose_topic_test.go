@@ -261,3 +261,57 @@ func TestATopicCheckNeedsAChannelThatHearsEveryReply(t *testing.T) {
 		t.Errorf("sent %v over a channel that cannot hear every reply", g.mq.sent)
 	}
 }
+
+// scriptedTopic answers each check of the topic with the next list of MACs, the last one again after that.
+type scriptedTopic struct {
+	*upMQTT
+	macs  [][]string
+	asked int
+}
+
+func (m *scriptedTopic) DoAll(context.Context, model.Device, string, time.Duration) ([]json.RawMessage, error) {
+	var out []json.RawMessage
+	for _, mac := range m.macs[min(m.asked, len(m.macs)-1)] {
+		if mac == "unreadable" {
+			out = append(out, json.RawMessage(`{"StatusNET":7}`))
+			continue
+		}
+		out = append(out, json.RawMessage(`{"StatusNET":{"Mac":"`+mac+`"}}`))
+	}
+	m.asked++
+	return out, nil
+}
+
+// Why (#1809): two replies with one MAC are asked for once more, because the device may only have answered somebody over
+// HTTP too. That must not weaken the check: another MAC is another device at once, a reply without a readable MAC as well, and
+// whatever the second check hears counts, also when it is the other device that did not answer the first time.
+func TestOnlyRepliesWithOneMACAreAskedForAgain(t *testing.T) {
+	const other = "11:22:33:44:55:66"
+	for name, c := range map[string]struct {
+		macs    [][]string
+		asked   int
+		replies int
+	}{
+		"alone":                                {[][]string{{rigMAC}}, 1, 1},
+		"asked over HTTP at the same moment":   {[][]string{{rigMAC, strings.ToUpper(rigMAC)}, {rigMAC}}, 2, 1},
+		"answers twice again":                  {[][]string{{rigMAC, rigMAC}}, 2, 2},
+		"the other device answers later":       {[][]string{{rigMAC, rigMAC}, {rigMAC, other}}, 2, 2},
+		"another device":                       {[][]string{{rigMAC, other}, {rigMAC}}, 1, 2},
+		"another device and the own MAC twice": {[][]string{{rigMAC, rigMAC, other}, {rigMAC}}, 1, 3},
+		"a second reply that cannot be read":   {[][]string{{rigMAC, "unreadable"}, {rigMAC}}, 1, 2},
+		"a second reply without a MAC":         {[][]string{{rigMAC, ""}, {rigMAC}}, 1, 2},
+	} {
+		t.Run(name, func(t *testing.T) {
+			g := newUpRig(t, Password{})
+			ch := &scriptedTopic{upMQTT: g.up, macs: c.macs}
+			g.r.SetMQTT(ch)
+			_, replies, err := g.r.TopicStatus5(t.Context(), g.devs.d.ID)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if ch.asked != c.asked || len(replies) != c.replies {
+				t.Errorf("asked %d times, %d replies; want %d and %d", ch.asked, len(replies), c.asked, c.replies)
+			}
+		})
+	}
+}

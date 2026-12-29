@@ -3,8 +3,10 @@ package app
 import (
 	"bufio"
 	"context"
+	"fmt"
 	"io"
 	"log/slog"
+	"math/rand/v2"
 	"net"
 	"net/http"
 	"net/http/httptest"
@@ -19,12 +21,19 @@ import (
 
 func freeAddr(t *testing.T) string {
 	t.Helper()
-	l, err := net.Listen("tcp", "127.0.0.1:0")
-	if err != nil {
-		t.Fatal(err)
+	// Not port 0: the system would hand the port that is free again here to the next listener or connection of a
+	// parallel test, and Run then failed with "address already in use". It takes those ports from 32768 up.
+	for range 100 {
+		addr := fmt.Sprintf("127.0.0.1:%d", 20000+rand.IntN(12000)) //nolint:gosec // a test's port, no secret
+		l, err := net.Listen("tcp", addr)
+		if err != nil {
+			continue // taken
+		}
+		_ = l.Close() // nothing was accepted
+		return addr
 	}
-	defer func() { _ = l.Close() }()
-	return l.Addr().String()
+	t.Fatal("no free port found")
+	return ""
 }
 
 // Why (#497): a container stop with a browser tab open must look like an orderly stop to the

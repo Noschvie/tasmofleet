@@ -341,3 +341,30 @@ func TestSimOnlyWhatMQTTCannotCarryGoesOverHTTPWhileHTTPWorks(t *testing.T) {
 		})
 	}
 }
+
+// Why (#1809): Tasmota also publishes the reply to a command that came over HTTP on its topic. A Status 5 over HTTP (from
+// TasmoFleet itself or from a second one on the same broker) while the check listens gave a second reply, and a device
+// alone on its topic was held off it as taken by another device.
+func TestSimAStatus5OverHTTPIsNoSecondDeviceOnTheTopic(t *testing.T) {
+	g := newSimRig(t)
+	before := len(g.dev.Commands())
+	asked := make(chan error, 1)
+	go func() {
+		for len(g.dev.Commands()) == before { // the check has asked: its window is open once the reply is back
+			time.Sleep(5 * time.Millisecond)
+		}
+		time.Sleep(200 * time.Millisecond)
+		_, err := g.r.o.HTTP.Command(t.Context(), g.target(), "Status 5")
+		asked <- err
+	}()
+	_, replies, err := g.r.TopicStatus5(t.Context(), 7)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := <-asked; err != nil {
+		t.Fatalf("Status 5 over HTTP: %v", err)
+	}
+	if len(replies) != 1 {
+		t.Errorf("%d replies: the device's own answer to HTTP counts as another device", len(replies))
+	}
+}
