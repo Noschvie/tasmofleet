@@ -4,6 +4,22 @@ All notable changes. Breaking changes are marked **breaking**. tasmofleet has no
 compatibility shims (see CLAUDE.md), so read this before upgrading. Database migrations
 always upgrade automatically.
 
+## 0.67.0 "Smalls" (2026-12-29)
+
+### Added
+
+- **The Home Assistant app takes the MQTT broker from Home Assistant.** With the Mosquitto broker app installed, the setup chooses it and nothing is typed; TasmoFleet asks Home Assistant for the login on its own, follows a changed password and stores neither. Existing installations keep their broker: choose **Home Assistant** under System, Settings, MQTT to switch (#1625, #209)
+
+### Changed
+
+- Home Assistant app: the unused local admin account reads "Not set up" instead of "Password change due", and its page says that there is nothing to do (#1625)
+
+### Fixed
+
+- **Home Assistant backups no longer miss TasmoFleet when it deletes an old file at the same moment.** When TasmoFleet deleted a file (an old device backup, a firmware file, a database snapshot) while Home Assistant packed the app's data, Home Assistant left the whole app out of the backup and still reported the backup as completed. Deletes now wait until the app is packed (#1626)
+- Home Assistant app: the setup suggested Home Assistant's internal container network as the device network, where no device ever is. It now suggests the network Home Assistant is in, and the firmware base URL (#1803)
+- Add devices said "MQTT discovery is switched off" when only the broker was missing. It now says that no MQTT broker is set up and links to the MQTT settings (#1804)
+
 ## 0.66.2 "Macquarie" (2026-12-29)
 
 ### Upgrade notes: action may be required
