@@ -106,6 +106,25 @@ func TestDeleteFailsClosedWhenInUseLookupFails(t *testing.T) {
 	}
 }
 
+// Why (#1626): a firmware file that vanishes while Home Assistant packs the data directory costs the whole app its place
+// in that backup, and a row without its file would be downloaded again. Refused means both stay.
+func TestDeleteKeepsFileAndRowWhileDeletesAreHeld(t *testing.T) {
+	held := errors.New("held")
+	c, st, o := newTestCache(t, newUpstream(t), func(o *Options) {
+		o.BeforeDelete = func(context.Context) error { return held }
+	})
+	a := seedArtifact(t, st, o.Dir, "16.0.0", "tasmota.bin.gz", 10)
+	if _, err := managerOf(t, c).Delete(t.Context(), a.ID); !errors.Is(err, held) {
+		t.Fatalf("Delete = %v", err)
+	}
+	if !fileExists(filepath.Join(o.Dir, "16.0.0", "tasmota.bin.gz")) {
+		t.Error("the file is gone")
+	}
+	if _, err := st.GetArtifact(t.Context(), a.ID); err != nil {
+		t.Errorf("the row is gone: %v", err)
+	}
+}
+
 // Why: "delete all unused" is a bulk action, so it has to keep exactly what a
 // job needs and remove the rest, including the then-empty release directory.
 func TestDeleteUnusedKeepsWhatJobsNeed(t *testing.T) {

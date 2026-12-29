@@ -515,6 +515,7 @@ func (a *runtime) setupBackups(ctx context.Context) error {
 	m, err := backup.New(backup.Options{
 		DataDir: cfg.DataDir, Devices: fwDevices{a.svc.Store, a.fw}, Store: a.svc.Store, Client: a.svc.Client, Decoder: dec,
 		Keep: cfg.BackupKeep, MaxAge: cfg.BackupMaxAge, Audit: a.svc.Audit, Events: a.svc.Hub, Log: a.log,
+		BeforeDelete: a.waitHotBackup,
 	})
 	if err != nil {
 		return err
@@ -527,6 +528,11 @@ func (a *runtime) setupBackups(ctx context.Context) error {
 		a.log.Error("backup layout migration failed; existing backups stay readable where they are", "err", err)
 	}
 	return nil
+}
+
+// waitHotBackup holds a delete back while Home Assistant packs the data directory (#1626).
+func (a *runtime) waitHotBackup(ctx context.Context) error {
+	return snapshot.WaitHotBackup(ctx, a.cfg.DataDir)
 }
 
 func (a *runtime) setupFirmware() error {
@@ -555,8 +561,9 @@ func (a *runtime) setupFirmware() error {
 			info, err := fwselect.InspectImage(header)
 			return info.Family, err
 		},
-		InUseBy: jobsByArtifact(st),
-		Logger:  a.log,
+		InUseBy:      jobsByArtifact(st),
+		BeforeDelete: a.waitHotBackup,
+		Logger:       a.log,
 		// The background refresh keeps the index fresh, so reads must not
 		// refetch on their own earlier (see firmware_refresh.go).
 		IndexTTL: indexTTL(cfg.FWRefreshInterval),

@@ -63,7 +63,7 @@ type Manager struct {
 	dataDir string
 	dir     string
 	now     func() time.Time
-	remove  func(string) error // os.Remove; replaced in tests
+	remove  func(string) error // os.Remove after WaitHotBackup; replaced in tests
 
 	mu   sync.Mutex // one copy or prune at a time
 	last Status
@@ -71,7 +71,13 @@ type Manager struct {
 
 // New returns a Manager for the data directory.
 func New(src Source, dataDir string) *Manager {
-	return &Manager{src: src, dataDir: dataDir, dir: filepath.Join(dataDir, DirName), now: time.Now, remove: os.Remove}
+	remove := func(p string) error {
+		if err := WaitHotBackup(context.Background(), dataDir); err != nil { // bounded by hotWait
+			return err
+		}
+		return os.Remove(p)
+	}
+	return &Manager{src: src, dataDir: dataDir, dir: filepath.Join(dataDir, DirName), now: time.Now, remove: remove}
 }
 
 // Dir is the folder of the stored snapshots.
@@ -299,7 +305,7 @@ func (m *Manager) Delete(name string) error {
 	if err != nil {
 		return err
 	}
-	if err := os.Remove(p); err != nil {
+	if err := m.remove(p); err != nil {
 		if errors.Is(err, fs.ErrNotExist) {
 			return ErrNotFound
 		}

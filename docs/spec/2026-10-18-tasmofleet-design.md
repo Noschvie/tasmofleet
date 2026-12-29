@@ -3417,7 +3417,6 @@ Open (#444):
 - `map: [addon_config]` in `config.yaml`. The app options stay bootstrap settings only (`/data/options.json`, §16).
   Operational settings (device networks, MQTT, firmware, backups, policy) are set on the System settings page; the first
   start can be preseeded with `tasmofleet settings import` from the app's config directory;
-- the hot backup measured on a real installation (#1626).
 
 **Hot backup (#444).** The Supervisor runs `backup_pre: tasmofleet db snapshot` in the running app, packs `/data`, then runs
 `backup_post: tasmofleet db snapshot --remove`. The first writes a marker and then a `VACUUM INTO` copy into `/data/ha-backup`;
@@ -3429,6 +3428,22 @@ are. A copy left over from a backup that was cut off must not get into such a ba
 would prefer it to the newer database): the server removes it when it stops, and while it runs after one hour.
 `--remove` fails when the copy is already gone, and `db snapshot` while a restored copy is not taken yet. Scratch files
 are excluded, because the Supervisor drops an app whose file vanishes while it packs. A copy that fails `quick_check` stops the start with an error. A failing `backup_pre` fails the app's backup.
+
+Stored files (device backups, firmware, snapshots) must not vanish either, so every delete waits while the marker is there
+(`snapshot.WaitHotBackup`, at most 30 s; then nothing is deleted, and the retention catches up at the next run).
+
+Measured (#1626) on Home Assistant OS 18.4 with Supervisor 2026.12.4 in a virtual machine (4 cores, NVMe), while another
+process committed about 200 transactions per second to the database:
+
+| Database | Whole backup | Making the copy | Longest commit | Copy in the backup | Live file in the backup |
+| -------- | ------------ | --------------- | -------------- | ------------------ | ----------------------- |
+| 3 MB     | 0.2 s        | 0.05 s          | 52 ms          | consistent         | consistent              |
+| 61 MB    | 0.4 s        | 0.2 s           | 63 ms          | consistent         | consistent              |
+| 416 MB   | 2.2 s        | 0.6 s           | 87 ms          | consistent         | damaged                 |
+
+The app was not restarted and answered every request in under 10 ms. The 416 MB backup, restored after an uninstall, started
+with the copy. Before deletes waited, a file deleted while the Supervisor packed left the app out of the backup, which was
+still reported as completed. The backup holds the database twice (copy and live files).
 
 **Publishing (#444).** A release pushes `ghcr.io/hellwand/tasmofleet-ha:X.Y.Z` and then writes the app into the app
 repository `hellwand/ha-apps` (`_ha-publish.yml`, `tools/ha-app-render.sh`): one stable channel, no beta. The source stays in

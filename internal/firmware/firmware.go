@@ -110,6 +110,9 @@ type Options struct {
 	// can say "in use by job N". When set it is used for Delete and
 	// DeleteUnused (and for Prune if InUse is nil).
 	InUseBy func(ctx context.Context) (map[model.ArtifactID][]model.JobID, error)
+	// BeforeDelete runs before a stored file is deleted; an error keeps the file. The app waits here while Home
+	// Assistant packs the data directory (snapshot.WaitHotBackup, #1626). nil = no wait.
+	BeforeDelete func(ctx context.Context) error
 	// Logger defaults to slog.Default().
 	Logger *slog.Logger
 }

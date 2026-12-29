@@ -431,6 +431,10 @@ func (m *Manager) DeleteUnreferenced(ctx context.Context, actor string, paths []
 			res.Left++
 			continue
 		}
+		if err := m.o.BeforeDelete(ctx); err != nil {
+			failure = err
+			break
+		}
 		if err := os.Remove(full); err != nil && !errors.Is(err, os.ErrNotExist) {
 			failure = fmt.Errorf("backup: remove unreferenced file: %w", err)
 			break

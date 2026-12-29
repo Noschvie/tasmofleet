@@ -130,6 +130,11 @@ func (c *cache) Delete(ctx context.Context, id model.ArtifactID) (model.Artifact
 			return a, &InUseError{Artifact: g, Jobs: jobs}
 		}
 	}
+	if c.opts.BeforeDelete != nil {
+		if err := c.opts.BeforeDelete(ctx); err != nil {
+			return a, err
+		}
+	}
 	for _, g := range group {
 		// Index first, as in Prune: a file without row is never served, a row
 		// without file is repaired by Ensure.

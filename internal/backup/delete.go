@@ -209,6 +209,9 @@ func (m *Manager) removeFilesN(ctx context.Context, files []model.Backup) (int, 
 		if !ok {
 			return len(removed), fmt.Errorf("backup: refusing stored path %q", b.Path)
 		}
+		if err := m.o.BeforeDelete(ctx); err != nil {
+			return len(removed), err
+		}
 		if err := os.Remove(full); err != nil && !errors.Is(err, os.ErrNotExist) {
 			return len(removed), fmt.Errorf("backup: remove %s: %w", b.Kind, err)
 		}

@@ -208,12 +208,54 @@ func TestConfigExcludesTheMarker(t *testing.T) {
 	}
 	lines := strings.Split(string(b), "\n")
 	for _, want := range []string{
-		`  - "*/tmp/*"`, `  - "*/.tmp-*"`, `  - "*/.snapshot-*"`, // scratch that vanishes while it is packed
+		`  - "*/tmp/*"`, `  - "*/.tmp-*"`, `  - "*/.snapshot-*"`, `  - "*/.writecheck-*"`, `  - "*/tls/*.tmp"`, // scratch that vanishes while it is packed
 		"backup: hot", `  - "*/` + HotDirName + "/" + HotMarkerName + `"`,
 		"backup_pre: /usr/local/bin/tasmofleet db snapshot", "backup_post: /usr/local/bin/tasmofleet db snapshot --remove",
 	} {
 		if !slices.Contains(lines, want) {
 			t.Errorf("config.yaml lacks %q", want)
 		}
+	}
+}
+
+// Why (#1626, measured on Home Assistant OS): a file that vanishes while the Supervisor packs makes it leave the whole app
+// out of a backup it reports as completed. A delete must therefore wait for the end of the backup, and give up rather
+// than delete when the backup does not end.
+func TestADeleteWaitsForTheEndOfAHotBackup(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	write(t, filepath.Join(dir, "tasmofleet.db"), "live")
+	if err := waitHotBackup(t.Context(), dir, 0); err != nil {
+		t.Fatalf("without a backup: %v", err)
+	}
+	if err := BeginHotBackup(t.Context(), dir, fakeCopy); err != nil {
+		t.Fatal(err)
+	}
+	if err := waitHotBackup(t.Context(), dir, 0); !errors.Is(err, ErrHotBackup) {
+		t.Errorf("a backup that does not end: %v", err)
+	}
+	stopped, cancel := context.WithCancel(t.Context())
+	cancel()
+	if err := WaitHotBackup(stopped, dir); !errors.Is(err, context.Canceled) {
+		t.Errorf("the caller stopped: %v", err)
+	}
+
+	name := "tasmofleet-20260101-0000Z.db"
+	write(t, filepath.Join(dir, DirName, name), "old")
+	deleted := make(chan error, 1)
+	go func() { deleted <- New(fakeSrc{}, dir).Delete(name) }()
+	select {
+	case err := <-deleted:
+		t.Fatalf("a snapshot was deleted during the backup: %v", err)
+	case <-time.After(3 * hotPoll):
+	}
+	if err := CloseHotBackup(dir); err != nil {
+		t.Fatal(err)
+	}
+	if err := <-deleted; err != nil {
+		t.Errorf("after the backup: %v", err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, DirName, name)); !errors.Is(err, os.ErrNotExist) {
+		t.Errorf("the snapshot is still there: %v", err)
 	}
 }

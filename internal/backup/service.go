@@ -88,6 +88,9 @@ type Options struct {
 	Events  Publisher      // optional
 	Clock   clock.Clock    // default clock.Real
 	Log     *slog.Logger   // default slog.Default()
+	// BeforeDelete runs before a stored file is deleted; an error keeps the file. The app waits here while Home
+	// Assistant packs the data directory (snapshot.WaitHotBackup, #1626). nil = no wait.
+	BeforeDelete func(ctx context.Context) error
 }
 
 // Manager implements Service.
@@ -121,6 +124,9 @@ func New(o Options) (*Manager, error) {
 	}
 	if o.Log == nil {
 		o.Log = slog.Default()
+	}
+	if o.BeforeDelete == nil {
+		o.BeforeDelete = func(context.Context) error { return nil }
 	}
 	m := &Manager{o: o, locks: map[model.DeviceID]*sync.Mutex{}, flushDir: syncDir}
 	m.ret.Store(&retention{keep: o.Keep, maxAge: o.MaxAge})
@@ -696,6 +702,10 @@ func (m *Manager) prune(ctx context.Context, id model.DeviceID, protect []time.T
 			continue
 		}
 		if full, ok := m.safePath(b.Path); ok {
+			if err := m.o.BeforeDelete(ctx); err != nil {
+				m.o.Log.Warn("backup retention: old backups stay until the next backup", "component", "backup", "device", id, "err", err)
+				return
+			}
 			if err := os.Remove(full); err != nil && !errors.Is(err, os.ErrNotExist) {
 				m.o.Log.Error("backup retention: remove failed", "component", "backup", "device", id, "err", err)
 				continue

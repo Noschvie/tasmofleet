@@ -38,7 +38,14 @@ const (
 
 	// hotMaxAge is longer than the Supervisor needs to pack one app's data.
 	hotMaxAge = time.Hour
+
+	// hotWait is how long a delete waits for the Supervisor: it packs hundreds of megabytes in a few seconds.
+	hotWait = 30 * time.Second
+	hotPoll = 100 * time.Millisecond
 )
+
+// ErrHotBackup is the answer to a delete while Home Assistant still packs the data directory after hotWait.
+var ErrHotBackup = errors.New("a Home Assistant backup of TasmoFleet is running, nothing was deleted; try again in a moment")
 
 // CopyDB writes a consistent copy of the database src to dst, which must not exist (store.CopyDatabase).
 type CopyDB func(ctx context.Context, src, dst string) error
@@ -108,6 +115,32 @@ func CloseHotBackup(dataDir string) error {
 		return errors.New("hot backup: the database copy is gone, the app was restarted during the backup; make a new backup")
 	}
 	return EndHotBackup(dataDir)
+}
+
+// WaitHotBackup returns when Home Assistant does not pack the data directory. Everything that deletes a file there calls
+// it first (#1626): when a file is gone between listing and packing it, the Supervisor leaves the whole app out of the
+// backup and still reports the backup as completed.
+func WaitHotBackup(ctx context.Context, dataDir string) error {
+	return waitHotBackup(ctx, dataDir, hotWait)
+}
+
+func waitHotBackup(ctx context.Context, dataDir string, limit time.Duration) error {
+	marker := filepath.Join(dataDir, HotDirName, HotMarkerName)
+	for end := time.Now().Add(limit); ; {
+		if _, err := os.Lstat(marker); errors.Is(err, fs.ErrNotExist) {
+			return nil
+		} else if err != nil {
+			return fmt.Errorf("hot backup: %w", err)
+		}
+		if time.Now().After(end) {
+			return ErrHotBackup
+		}
+		select {
+		case <-ctx.Done():
+			return ctx.Err()
+		case <-time.After(hotPoll):
+		}
+	}
 }
 
 // DropStaleHotBackup removes a copy whose backup must have been cut off. The server calls it while it runs.
